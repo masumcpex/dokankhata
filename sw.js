@@ -1,0 +1,21 @@
+// Service worker: app shell works fast and survives a flaky connection.
+// Database calls (Supabase) are never cached — money data is always live.
+const VER = 'dk-v2';
+self.addEventListener('install', (e) => { self.skipWaiting(); });
+self.addEventListener('activate', (e) => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k !== VER) await caches.delete(k);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch', (e) => {
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  const networkFirst = req.mode === 'navigate' || /config\.js$/.test(url.pathname);
+  e.respondWith((async () => {
+    const cache = await caches.open(VER);
+    const hit = await cache.match(req);
+    const net = fetch(req).then((r) => { if (r.ok) cache.put(req, r.clone()); return r; });
+    if (networkFirst) { try { return await net; } catch (err) { return hit || Response.error(); } }
+    if (hit) { net.catch(() => { }); return hit; }
+    return net;
+  })());
+});
