@@ -1,0 +1,116 @@
+// Shared dialogs: customer form, customer picker, photo field
+import { S, L, can } from './state.js';
+import { html, raw, icon, money, avatar, bookNo, openModal, toast, busy, on, $, debounce, emptyState, nf } from './ui.js';
+import { run, uploadImage } from './api.js';
+
+export const photoField = (current, name = L('ছবি', 'Photo')) => html`<div class="field full"><label>${name}</label><div class="photo-pick">
+  <span class="avatar sm" id="ph-prev">${current ? html`<img src="${current}" alt="">` : icon('camera')}</span>
+  <label class="btn btn-outline btn-sm" style="cursor:pointer">${icon('upload', 'i-sm')} ${L('ছবি বাছুন', 'Choose photo')}<input type="file" id="ph-file" accept="image/*" hidden></label>
+  <button type="button" class="btn btn-ghost btn-sm ${current ? '' : 'hidden'}" id="ph-clear">${L('মুছুন', 'Remove')}</button></div></div>`;
+
+// wires the photo field inside a root; returns async () => url|null (uploads if a new file was picked)
+export function bindPhoto(root, current) {
+  let file = null, cleared = false;
+  const prev = $('#ph-prev', root), clr = $('#ph-clear', root);
+  $('#ph-file', root).onchange = (e) => {
+    file = e.target.files[0] || null; cleared = false;
+    if (file) { prev.innerHTML = ''; const im = document.createElement('img'); im.src = URL.createObjectURL(file); prev.appendChild(im); clr.classList.remove('hidden'); }
+  };
+  clr.onclick = () => { file = null; cleared = true; prev.innerHTML = icon('camera').toString(); clr.classList.add('hidden'); };
+  return async () => { if (file) return uploadImage(file); return cleared ? null : current || null; };
+}
+
+export function openCustomerForm({ customer, books, defaultBook, onSaved }) {
+  const c = customer || {};
+  const m = openModal({
+    title: c.id ? L('কাস্টমার সম্পাদনা', 'Edit customer') : L('নতুন কাস্টমার', 'New customer'),
+    body: html`<form id="cf" class="form-grid" novalidate>
+      <div class="field full"><label for="cn">${L('নাম', 'Name')} *</label><input id="cn" class="input" maxlength="100" value="${c.name || ''}" required></div>
+      <div class="field"><label for="cp">${L('মোবাইল নম্বর', 'Mobile')}</label><input id="cp" class="input" inputmode="tel" value="${c.phone || ''}"></div>
+      <div class="field"><label for="cb">${L('বুক নম্বর', 'Book')}</label><select id="cb" class="select">${books.map((b) => html`<option value="${b.id}" ${(c.book_id || defaultBook) === b.id ? 'selected' : ''}>${bookNo(b.number)}${b.title ? ' · ' + b.title : ''}</option>`)}</select></div>
+      <div class="field"><label for="co">${L('পেশা / কাজ', 'Occupation')}</label><input id="co" class="input" maxlength="80" value="${c.occupation || ''}"></div>
+      <div class="field"><label for="ca">${L('ঠিকানা (ঐচ্ছিক)', 'Address (optional)')}</label><input id="ca" class="input" maxlength="160" value="${c.address || ''}"></div>
+      ${photoField(c.photo_url)}<div class="err-box hidden full" id="cerr"></div></form>`,
+    footer: html`<button class="btn btn-outline" data-close>${L('বাতিল', 'Cancel')}</button><button class="btn btn-primary" id="csave">${L('সংরক্ষণ', 'Save')}</button>`,
+    onMount: (el) => {
+      const getPhoto = bindPhoto(el, c.photo_url);
+      const save = (btn) => busy(btn, async () => {
+        const name = $('#cn', el).value.trim();
+        const fail = (t) => { const e = $('#cerr', el); e.textContent = t; e.classList.remove('hidden'); };
+        if (!name) return fail(L('নাম লিখুন', 'Enter a name'));
+        try {
+          const photo_url = await getPhoto();
+          const row = { book_id: $('#cb', el).value || null, name, phone: $('#cp', el).value.trim() || null, occupation: $('#co', el).value.trim() || null, address: $('#ca', el).value.trim() || null, photo_url };
+          let saved;
+          if (c.id) saved = (await run(S.sb.from('customers').update(row).eq('id', c.id).select())).at(0);
+          else saved = (await run(S.sb.from('customers').insert({ ...row, shop_id: S.shop.id }).select())).at(0);
+          m.close(); toast(L('সংরক্ষণ হয়েছে', 'Saved'), { type: 'ok' }); onSaved && onSaved(saved);
+        } catch (e) { fail(e.message); }
+      });
+      $('#csave', el).onclick = (e) => save(e.currentTarget);
+      $('#cf', el).onsubmit = (e) => { e.preventDefault(); save($('#csave', el)); };
+    },
+  });
+}
+
+// Pick a customer (search by name / phone / book number). Resolves with the customer or null.
+export function pickCustomer({ customers, books, onNew }) {
+  return new Promise((resolve) => {
+    let picked = false;
+    const bk = Object.fromEntries(books.map((b) => [b.id, b.number]));
+    const listHtml = (q) => {
+      const s = q.trim().toLowerCase();
+      const rows = customers.filter((c) => c.active !== false && (!s || c.name.toLowerCase().includes(s) || (c.phone || '').includes(s) || String(bk[c.book_id] || '') === s || bookNo(bk[c.book_id] || 0).toLowerCase().includes(s))).slice(0, 60);
+      return rows.length ? html`<div class="list">${rows.map((c) => html`<div class="list-item tap" data-id="${c.id}">${avatar(c.name, c.photo_url, 'xs')}<div class="grow"><b class="truncate" style="display:block">${c.name}</b><span class="muted xs">${bk[c.book_id] ? bookNo(bk[c.book_id]) : ''} ${c.phone ? '· ' + c.phone : ''}</span></div><span class="${c.balance > 0 ? 'due' : 'muted'} sm">${money(c.balance)}</span></div>`)}</div>`
+        : emptyState('users', L('কাস্টমার পাওয়া যায়নি', 'No customer found'));
+    };
+    const m = openModal({
+      title: L('কাস্টমার বাছুন', 'Choose customer'),
+      onClose: () => { if (!picked) resolve(null); },
+      body: html`<div class="stack" style="gap:10px"><div class="search">${icon('search')}<input class="input" id="pq" placeholder="${L('নাম, মোবাইল বা বুক নম্বর', 'Name, mobile or book no.')}" autocomplete="off"></div><div id="pl">${listHtml('')}</div></div>`,
+      footer: can('customerNew') ? html`<button class="btn btn-outline" id="pnew">${icon('plus', 'i-sm')} ${L('নতুন কাস্টমার', 'New customer')}</button>` : null,
+      onMount: (el) => {
+        $('#pq', el).focus();
+        $('#pq', el).oninput = debounce((e) => { $('#pl', el).innerHTML = listHtml(e.target.value).toString(); }, 120);
+        on(el, 'click', '[data-id]', (e, t) => { picked = true; const c = customers.find((x) => x.id === t.dataset.id); m.close(); resolve(c); });
+        const nb = $('#pnew', el);
+        if (nb) nb.onclick = () => { picked = true; m.close(); onNew && onNew((c) => resolve(c)); };
+      },
+    });
+  });
+}
+
+// ---- credit book entry dialogs (used by the credit list and the customer page) ----
+import { toNum, todayStr, r2 } from './ui.js';
+import { rpc } from './api.js';
+
+function entryDialog({ kind, customer, onDone }) {
+  const pay = kind === 'payment';
+  const m = openModal({
+    title: (pay ? L('টাকা জমা: ', 'Payment: ') : L('বাকি যোগ: ', 'Add credit: ')) + customer.name,
+    body: html`<div class="stack" style="gap:14px"><div class="info-box row between"><span>${L('বর্তমান বাকি', 'Current due')}</span><b class="num">${money(customer.balance)}</b></div>
+      <div class="field"><label>${L('টাকার পরিমাণ', 'Amount')} *</label><input class="input lg" id="ea" inputmode="decimal" placeholder="0" autocomplete="off"></div>
+      ${pay && customer.balance > 0 ? html`<button class="btn btn-outline btn-sm" id="efull" style="align-self:flex-start">${L('পুরো বাকি: ', 'Full due: ')}${money(customer.balance)}</button>` : ''}
+      <div class="form-grid"><div class="field"><label>${L('তারিখ', 'Date')}</label><input type="date" class="input" id="ed" value="${todayStr()}" max="${todayStr()}"></div>
+        <div class="field"><label>${L('নোট (ঐচ্ছিক)', 'Note')}</label><input class="input" id="en" maxlength="200"></div></div>
+      <div class="err-box hidden" id="eerr"></div></div>`,
+    footer: html`<button class="btn btn-outline" data-close>${L('বাতিল', 'Cancel')}</button><button class="btn ${pay ? 'btn-primary' : 'btn-accent'}" id="esave">${pay ? L('জমা নিন', 'Receive') : L('বাকি যোগ করুন', 'Add credit')}</button>`,
+    onMount: (el) => {
+      const full = $('#efull', el); if (full) full.onclick = () => { $('#ea', el).value = customer.balance; };
+      const save = (btn) => busy(btn, async () => {
+        const amount = r2(toNum($('#ea', el).value));
+        const fail = (t) => { const e = $('#eerr', el); e.textContent = t; e.classList.remove('hidden'); };
+        if (amount <= 0) return fail(L('টাকার পরিমাণ লিখুন', 'Enter an amount'));
+        if (pay && amount > customer.balance) return fail(L('বাকির চেয়ে বেশি টাকা জমা নেওয়া যাবে না', 'Payment is more than the current due'));
+        try {
+          await rpc(pay ? 'add_credit_payment' : 'add_credit_charge', { p_shop: S.shop.id, p_customer: customer.id, p_amount: amount, p_note: $('#en', el).value.trim() || null, p_date: $('#ed', el).value || null });
+          m.close(); toast(pay ? L('টাকা জমা হয়েছে', 'Payment received') : L('বাকি যোগ হয়েছে', 'Credit added'), { type: 'ok' }); onDone && onDone(pay ? -amount : amount);
+        } catch (e) { fail(e.message); }
+      });
+      $('#esave', el).onclick = (e) => save(e.currentTarget);
+      $('#ea', el).addEventListener('keydown', (e) => { if (e.key === 'Enter') save($('#esave', el)); });
+    },
+  });
+}
+export const openPayment = (o) => entryDialog({ ...o, kind: 'payment' });
+export const openCharge = (o) => entryDialog({ ...o, kind: 'charge' });

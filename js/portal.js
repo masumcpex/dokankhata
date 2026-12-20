@@ -1,0 +1,51 @@
+// Customer portal: read-only. The customer opens portal.html?t=<private token>.
+import { S, L, setLang, setTheme, applyBrand } from './state.js';
+import { html, raw, icon, money, nf, qtyf, unitName, fdate, fdatetime, avatar, bookNo, on, $, $$, emptyState, loadingBox } from './ui.js';
+import { isConfigured, initClient, explain } from './api.js';
+
+const root = document.getElementById('app');
+const token = new URLSearchParams(location.search).get('t');
+let data = null, tab = 'ledger';
+
+async function main() {
+  setLang(S.lang); setTheme(S.theme);
+  if (!isConfigured() || !token || !/^[0-9a-f-]{36}$/i.test(token)) return fail(L('লিংকটি সঠিক নয়', 'This link is not valid'));
+  root.innerHTML = loadingBox().toString();
+  try {
+    const sb = await initClient({ persist: false });
+    const r = await sb.rpc('portal_get', { p_token: token });
+    if (r.error) throw r.error;
+    data = r.data;
+  } catch (e) { return fail(/E:not_found/.test(String(e.message)) ? L('এই লিংকটি আর কাজ করছে না। দোকানদারের কাছ থেকে নতুন লিংক নিন।', 'This link no longer works. Ask the shop for a new one.') : explain(e)); }
+  S.shop = { timezone: 'Asia/Kuala_Lumpur' };
+  applyBrand(data.shop.brand_color);
+  document.title = data.shop.name + ' · ' + data.customer.name;
+  draw();
+}
+function fail(msg) { root.innerHTML = html`<div class="center-screen"><div class="card stack center" style="max-width:420px">${icon('alert', 'i-lg')}<p>${msg}</p></div></div>`.toString(); }
+
+function draw() {
+  const c = data.customer, sh = data.shop;
+  let bal = 0; const asc = [...data.entries].reverse().map((e) => { bal += (e.kind === 'charge' ? 1 : -1) * Number(e.amount); return { ...e, bal }; }).reverse();
+  const todayBills = data.bills.filter((b) => b.sale_date === data.today);
+  root.innerHTML = html`<div class="portal-wrap">
+    <header class="row no-print" style="justify-content:space-between"><div class="row">${sh.logo_url ? html`<span class="avatar sm"><img src="${sh.logo_url}" alt=""></span>` : html`<span class="avatar sm">${sh.name.trim()[0]}</span>`}<div><b>${sh.name}</b>${sh.phone ? html`<div class="muted xs"><a href="tel:${sh.phone}">${sh.phone}</a></div>` : ''}</div></div>
+      <div class="row"><button class="btn btn-ghost btn-sm" id="lg"><b>${S.lang === 'bn' ? 'EN' : 'বাং'}</b></button><button class="btn btn-ghost btn-icon btn-sm" id="th" aria-label="theme">${icon(S.theme === 'dark' ? 'sun' : 'moon')}</button></div></header>
+    <section class="card print-area"><div class="print-only"><h2>${sh.name}</h2><div>${L('বাকি খাতার স্টেটমেন্ট', 'Credit statement')} — ${fdate(data.today)}</div></div>
+      <div class="row" style="gap:14px">${avatar(c.name, c.photo_url, 'sm round')}<div class="grow"><h1>${c.name}</h1><div class="muted sm">${c.book_number ? bookNo(c.book_number) : ''}${c.occupation ? ' · ' + c.occupation : ''}</div></div></div>
+      <div style="margin-top:16px"><div class="muted sm">${L('বর্তমান মোট বাকি', 'Current total due')}</div><div class="${c.balance > 0 ? 'due' : 'clear'}" style="font-size:2.2rem;line-height:1.2">${money(c.balance)}</div></div>
+      <div class="grid g3" style="margin-top:14px;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))"><div><div class="muted xs">${L('মোট কেনাকাটা', 'Total purchases')}</div><b class="num">${money(c.total_purchase)}</b></div><div><div class="muted xs">${L('মোট পরিশোধ', 'Total paid')}</div><b class="num">${money(c.total_paid)}</b></div><div><div class="muted xs">${L('মোট বিল', 'Bills')}</div><b class="num">${nf(data.bill_count, 0)}</b></div></div></section>
+    ${todayBills.length ? html`<section class="card no-print"><h2 style="margin-bottom:8px">${L('আজকের বিল', "Today's bills")}</h2>${todayBills.map((b) => html`<div class="row between" style="padding:6px 0"><span>${b.invoice_no}</span><b class="num">${money(b.total)}</b></div>`)}</section>` : ''}
+    <div class="row between no-print"><div class="seg"><button data-t="ledger" class="${tab === 'ledger' ? 'on' : ''}">${L('লেনদেন', 'Transactions')}</button><button data-t="bills" class="${tab === 'bills' ? 'on' : ''}">${L('বিল', 'Bills')}</button></div><button class="btn btn-outline btn-sm" id="pr">${icon('print', 'i-sm')} PDF</button></div>
+    ${tab === 'ledger' ? html`<section class="card pad0">${asc.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L('তারিখ', 'Date')}</th><th>${L('বিবরণ', 'Details')}</th><th class="r">${L('বাকি', 'Charge')}</th><th class="r">${L('জমা', 'Paid')}</th><th class="r">${L('ব্যালেন্স', 'Balance')}</th></tr></thead><tbody>
+      ${asc.map((e) => html`<tr><td class="sm nowrap">${fdate(e.entry_date)}</td><td>${e.invoice_no || e.note || (e.kind === 'charge' ? L('বাকি', 'Credit') : L('জমা', 'Payment'))}</td><td class="r num ${e.kind === 'charge' ? 'due' : ''}">${e.kind === 'charge' ? money(e.amount) : ''}</td><td class="r num ${e.kind === 'payment' ? 'clear' : ''}">${e.kind === 'payment' ? money(e.amount) : ''}</td><td class="r num ledger-bal">${money(e.bal)}</td></tr>`)}</tbody></table></div>` : emptyState('book', L('এখনো কোনো লেনদেন নেই', 'No transactions yet'))}</section>`
+      : html`<div class="stack">${data.bills.length ? data.bills.map((b) => html`<details class="card"><summary class="row between" style="cursor:pointer;list-style:none"><span><b>${b.invoice_no}</b> <span class="muted sm">· ${fdate(b.sale_date)}</span></span><b class="num">${money(b.total)}</b></summary>
+        <div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><tbody>${b.items.map((i) => html`<tr><td>${i.name}</td><td class="r num">${qtyf(i.qty)} ${unitName(i.unit)}</td><td class="r num">${money(i.line_total)}</td></tr>`)}</tbody></table></div>
+        <div class="row between sm" style="margin-top:8px"><span>${L('পরিশোধ ', 'Paid ')}${money(b.paid)}</span>${b.due > 0 ? html`<span class="due">${L('বাকি ', 'Due ')}${money(b.due)}</span>` : ''}</div></details>`) : emptyState('file', L('কোনো বিল নেই', 'No bills'))}</div>`}
+    <p class="muted xs center no-print">${L('এটি শুধু দেখার পেজ। কিছু বদলানো যায় না।', 'This page is read-only.')}</p></div>`.toString();
+  $('#lg').onclick = () => { setLang(S.lang === 'bn' ? 'en' : 'bn'); draw(); };
+  $('#th').onclick = () => { setTheme(S.theme === 'dark' ? 'light' : 'dark'); applyBrand(sh.brand_color); draw(); };
+  $('#pr').onclick = () => window.print();
+  on(root, 'click', '[data-t]', (e, b) => { tab = b.dataset.t; draw(); });
+}
+main();
