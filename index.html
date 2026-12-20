@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14604a">
 <meta name="description" content="দোকানের বিক্রি, স্টক, কেনাকাটা ও বাকি খাতার হিসাব — এক জায়গায়">
-<title>দোকানখাতা</title>
+<title>CPEX Shop</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -18,6 +18,31 @@
 <body>
 <div id="app"><div class="loading"><div class="spinner"></div></div></div>
 <noscript><p style="padding:20px">এই ওয়েবসাইট চালাতে JavaScript চালু করুন। / Please enable JavaScript.</p></noscript>
+<script>
+// If the app does not start within 12 seconds, show a clear message instead of an endless spinner.
+(function(){
+  var last='';
+  addEventListener('error',function(e){last=(e&&e.message)||last});
+  addEventListener('unhandledrejection',function(e){last=String((e&&e.reason&&e.reason.message)||(e&&e.reason)||last)});
+  setTimeout(function(){
+    var a=document.getElementById('app');
+    if(!a||!a.querySelector(':scope > .loading'))return;
+    a.innerHTML='<div style="max-width:420px;margin:0 auto;padding:48px 20px;font:16px/1.6 system-ui,sans-serif;text-align:center">'
+     +'<h2 style="margin:0 0 8px">লোড হচ্ছে না</h2>'
+     +'<p style="opacity:.75;margin:0 0 20px">ইন্টারনেট ঠিক আছে কি না দেখুন। সমস্যা থাকলে নিচের বাটনে পুরনো সংরক্ষিত ফাইল মুছে আবার খুলুন।</p>'
+     +'<button id="wd1" style="padding:12px 20px;border:0;border-radius:10px;background:#14604A;color:#fff;font-size:16px;margin:4px">আবার চেষ্টা করুন</button> '
+     +'<button id="wd2" style="padding:12px 20px;border:1px solid #999;border-radius:10px;background:transparent;color:inherit;font-size:16px;margin:4px">পুরনো ফাইল মুছে খুলুন</button>'
+     +(last?'<p style="opacity:.55;font-size:12px;margin-top:20px;word-break:break-word">'+String(last).replace(/[<>&]/g,'')+'</p>':'')+'</div>';
+    document.getElementById('wd1').onclick=function(){location.reload()};
+    document.getElementById('wd2').onclick=function(){
+      var done=function(){location.reload()};
+      Promise.resolve().then(function(){return navigator.serviceWorker&&navigator.serviceWorker.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister()}))})})
+        .then(function(){return window.caches&&caches.keys().then(function(k){return Promise.all(k.map(function(n){return caches.delete(n)}))})})
+        .then(done,done);
+    };
+  },12000);
+})();
+</script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>
