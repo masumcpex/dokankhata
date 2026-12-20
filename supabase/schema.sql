@@ -1,14 +1,3 @@
--- ============================================================================
--- দোকানখাতা (DokanKhata) — Multi-tenant database for Supabase (PostgreSQL)
--- Run this whole file once in: Supabase Dashboard -> SQL Editor -> New query
--- Every business table carries shop_id (the tenant id). Row Level Security (RLS)
--- makes sure a user can only touch rows of shops where they are a member.
--- All money/stock changes go through SECURITY DEFINER functions (RPC) so the
--- numbers (stock, due balance, invoice no.) can never be edited directly.
--- ============================================================================
-
--- ---------------------------------------------------------------- Tables ----
-
 create table platform_admins (
   user_id uuid primary key references auth.users(id) on delete cascade
 );
@@ -270,8 +259,6 @@ create table audit_logs (
 );
 create index audit_logs_idx on audit_logs(shop_id, created_at desc);
 
--- ------------------------------------------------------- Helper functions ----
-
 create function app_role(p_shop uuid) returns text
 language sql stable security definer set search_path = public, pg_temp as $$
   select role from shop_members where shop_id = p_shop and user_id = auth.uid()
@@ -292,7 +279,6 @@ language sql stable security definer set search_path = public, pg_temp as $$
   select exists (select 1 from platform_admins where user_id = auth.uid())
 $$;
 
--- Raises when the caller does not have one of the roles; returns the role.
 create function require_role(p_shop uuid, p_roles text[]) returns text
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare v_role text;
@@ -309,8 +295,6 @@ create function shop_today(p_shop uuid) returns date
 language sql stable security definer set search_path = public, pg_temp as $$
   select (now() at time zone timezone)::date from shops where id = p_shop
 $$;
-
--- ----------------------------------------------------------- Audit trail ----
 
 create function audit_row() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -334,7 +318,6 @@ begin raise exception 'E:audit_immutable'; end $$;
 create trigger audit_logs_immutable before update or delete on audit_logs
   for each row execute function block_audit_change();
 
--- Settings columns only: routine counters (sale_seq...) do not create audit noise.
 create trigger audit_shops after insert or update of name, phone, address, logo_url, cover_url, brand_color,
   invoice_prefix, invoice_footer, allow_price_edit, allow_negative_stock on shops
   for each row execute function audit_row();
@@ -361,8 +344,6 @@ create trigger audit_expenses after insert or update or delete on expenses
 create trigger audit_stock after insert on stock_movements
   for each row execute function audit_row();
 
--- --------------------------------------------------- Shop / team functions ----
-
 create function create_shop(p_name text, p_phone text default null, p_display_name text default null)
 returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_id uuid; v_email text := auth.jwt()->>'email';
@@ -385,7 +366,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_email text := lower(coalesce(auth.jwt()->>'email','')); v_n int := 0; r record;
 begin
   if auth.uid() is null or v_email = '' then return 0; end if;
-  -- only trust an e-mail address the user has confirmed
+  
   if not exists (select 1 from auth.users where id = auth.uid() and email_confirmed_at is not null) then return 0; end if;
   for r in select * from shop_invites where lower(email) = v_email loop
     insert into shop_members(shop_id, user_id, role, display_name, email)
@@ -446,8 +427,6 @@ begin
   if not found then raise exception 'E:not_found'; end if;
 end $$;
 
--- ----------------------------------------------------------- Stock RPCs ----
-
 create function _stock_move(p_shop uuid, p_product uuid, p_change numeric, p_reason text,
                             p_ref_type text, p_ref_id uuid, p_note text, p_allow_negative boolean)
 returns numeric language plpgsql security definer set search_path = public, pg_temp as $$
@@ -486,8 +465,6 @@ begin
   return _stock_move(p_shop, p_product, p_new_qty - v_cur, 'stocktake', null, null, nullif(trim(coalesce(p_note,'')),''), true);
 end $$;
 
--- ------------------------------------------------------------- Sales RPCs ----
-
 create function create_sale(p_shop uuid, p_items jsonb, p_type text, p_customer uuid default null,
                             p_discount numeric default 0, p_paid numeric default null, p_note text default null)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
@@ -513,7 +490,6 @@ begin
     raise exception 'E:customer_required';
   end if;
 
-  -- First pass: validate & total
   for it in select * from jsonb_array_elements(p_items) loop
     v_qty := (it->>'qty')::numeric; v_price := (it->>'unit_price')::numeric;
     if v_qty is null or v_qty <= 0 or v_price is null or v_price < 0 then raise exception 'E:bad_input'; end if;
@@ -533,7 +509,7 @@ begin
     values (v_sale, p_shop, v_inv, p_type, p_customer, v_sub, v_disc, v_total, v_paid, v_due,
             nullif(trim(coalesce(p_note,'')),''), v_today, auth.uid());
 
-  -- Second pass: items + stock
+
   for it in select * from jsonb_array_elements(p_items) loop
     v_qty := (it->>'qty')::numeric; v_price := (it->>'unit_price')::numeric; v_line := round(v_qty * v_price, 2);
     select * into v_prod from products where id = (it->>'product_id')::uuid and shop_id = p_shop;
@@ -584,9 +560,6 @@ begin
   update sales set status = 'void', void_reason = trim(p_reason), voided_by = auth.uid(), voided_at = now() where id = p_sale;
 end $$;
 
--- -------------------------------------------------------- Credit book RPCs ----
-
--- Daily quick entry: "আজ ২ টাকা / ৫ টাকা বাকি"
 create function add_credit_charge(p_shop uuid, p_customer uuid, p_amount numeric, p_note text default null, p_date date default null)
 returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_id uuid := gen_random_uuid(); v_today date := shop_today(p_shop);
@@ -616,7 +589,6 @@ begin
   return v_id;
 end $$;
 
--- Managers/owners can cancel any entry; the person who typed it can undo within 10 minutes.
 create function void_credit_entry(p_shop uuid, p_entry uuid, p_reason text default null) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_role text; e credit_entries;
@@ -650,8 +622,6 @@ begin
   if not found then raise exception 'E:not_found'; end if;
   return v_tok;
 end $$;
-
--- ---------------------------------------------------------- Purchase RPCs ----
 
 create function create_purchase(p_shop uuid, p_items jsonb, p_supplier uuid default null, p_supplier_name text default null,
                                 p_supplier_phone text default null, p_paid numeric default null, p_note text default null,
@@ -712,9 +682,6 @@ begin
   update purchases set status = 'void', void_reason = trim(p_reason), voided_by = auth.uid(), voided_at = now() where id = p_purchase;
 end $$;
 
--- ------------------------------------------------------- Reports / stats ----
-
--- internal: numbers for one period
 create function _period(p_shop uuid, p_from date, p_to date) returns jsonb
 language sql stable security definer set search_path = public, pg_temp as $$
   select jsonb_build_object(
@@ -806,10 +773,6 @@ begin
   );
 end $$;
 
--- ------------------------------------------------- Customer portal (read-only) ----
--- The customer opens portal.html?t=<secret token>. No account, no table access:
--- this single function returns only that customer's own data.
-
 create function portal_get(p_token uuid) returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare c customers; s shops; v_book int; v_today date;
@@ -837,8 +800,6 @@ begin
   );
 end $$;
 
--- -------------------------------------------------------- Super admin ----
-
 create function admin_overview() returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
@@ -854,8 +815,6 @@ begin
     'users', (select count(*) from auth.users)
   );
 end $$;
-
--- ====================================================== Row Level Security ====
 
 alter table platform_admins enable row level security;
 alter table shops enable row level security;
@@ -875,7 +834,6 @@ alter table credit_entries enable row level security;
 alter table expenses enable row level security;
 alter table audit_logs enable row level security;
 
--- read: any member of the shop (platform admin may read shops list only through admin_overview)
 create policy shops_read on shops for select to authenticated using (is_member(id));
 create policy members_read on shop_members for select to authenticated using (is_member(shop_id));
 create policy invites_read on shop_invites for select to authenticated using (has_role(shop_id, array['owner']));
@@ -893,7 +851,6 @@ create policy entries_read on credit_entries for select to authenticated using (
 create policy expenses_read on expenses for select to authenticated using (is_member(shop_id));
 create policy audit_read on audit_logs for select to authenticated using (has_role(shop_id, array['owner','manager']));
 
--- direct writes (everything else is blocked; money/stock changes use the functions above)
 create policy shops_update on shops for update to authenticated
   using (has_role(id, array['owner'])) with check (has_role(id, array['owner']));
 
@@ -921,7 +878,6 @@ create policy expenses_insert on expenses for insert to authenticated with check
 create policy expenses_update on expenses for update to authenticated
   using (has_role(shop_id, array['owner','manager'])) with check (has_role(shop_id, array['owner','manager']));
 
--- Column-level privileges: balances, stock, invoice counters are NEVER writable directly.
 revoke all on all tables in schema public from anon, authenticated;
 revoke all on all functions in schema public from public, anon, authenticated;
 grant usage on schema public to anon, authenticated;
@@ -940,7 +896,6 @@ grant update (book_id, name, phone, occupation, address, photo_url, active) on c
 grant insert (shop_id, title, category, amount, expense_date, note) on expenses to authenticated;
 grant update (title, category, amount, expense_date, note, status, void_reason) on expenses to authenticated;
 
--- RPC permissions (internal helpers stay private)
 grant execute on function app_role(uuid), is_member(uuid), has_role(uuid, text[]), is_platform_admin(), shop_today(uuid) to authenticated;
 grant execute on function create_shop(text, text, text), claim_invites(), invite_member(uuid, text, text), cancel_invite(uuid, uuid),
   set_member_role(uuid, uuid, text), rename_member(uuid, uuid, text), remove_member(uuid, uuid),
