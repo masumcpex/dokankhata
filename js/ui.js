@@ -62,6 +62,7 @@ const P = {
   trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
   key: '<path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.78 7.78 5.5 5.5 0 0 1 7.78-7.78zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>',
   barcode: '<path d="M4 5v14"/><path d="M7.5 5v14"/><path d="M11 5v14"/><path d="M14 5v14"/><path d="M17.5 5v14"/><path d="M20 5v14"/><path d="M2 3v3"/><path d="M2 21v-3"/><path d="M22 3v3"/><path d="M22 21v-3"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
   mail: '<path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><polyline points="22 6 12 13 2 6"/>',
 };
 export const icon = (n, cls = '') => raw(`<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`);
@@ -204,3 +205,12 @@ export const bindScan = (root) => root.querySelectorAll('[data-scan]').forEach((
     footer: html`<button class="btn btn-primary" data-close>${L('ঠিক আছে', 'OK')}</button>`,
   });
 }));
+
+// ---------- shared links & the signed-in user's Google photo ----------
+export const LINKS = {
+  privacy: 'https://masumcpex.bro.bd/legal.html#privacy-policy',
+  terms: 'https://masumcpex.bro.bd/legal.html',
+  contact: 'https://masumcpex.com/#contact',
+};
+export const userPhoto = () => { const m = (S.user && S.user.user_metadata) || {}; return m.avatar_url || m.picture || null; };
+export const legalLinks = () => html`<span class="legal-links"><a href="${LINKS.privacy}" target="_blank" rel="noopener">${L('প্রাইভেসি পলিসি', 'Privacy Policy')}</a><a href="${LINKS.terms}" target="_blank" rel="noopener">${L('শর্তাবলি', 'Terms')}</a><a href="${LINKS.contact}" target="_blank" rel="noopener">${L('যোগাযোগ / সাপোর্ট', 'Contact / Support')}</a></span>`;

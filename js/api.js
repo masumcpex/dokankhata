@@ -31,6 +31,7 @@ const MSG = {
   use_void_sale: ['এটি বিলের সাথে যুক্ত। বিলটি বাতিল করুন', 'This belongs to a bill. Cancel the bill instead'],
   price_locked: ['এই দোকানে বিক্রির দাম বদলানো বন্ধ আছে', 'Changing the selling price is turned off'],
   shop_limit: ['একটি অ্যাকাউন্টে একটাই দোকান খোলা যায়', 'One account can have only one shop'],
+  phone_required: ['সঠিক মোবাইল নম্বর দিন (যেমন 01X… বা +60…)', 'Enter a valid mobile number (e.g. 01X… or +60…)'],
   need_code: ['দোকান খুলতে অ্যাডমিনের দেওয়া গোপন কোড লাগবে', 'An access code from the admin is needed to open a shop'],
   too_many: ['অনেকবার ভুল কোড দেওয়া হয়েছে। ১৫ মিনিট পরে আবার চেষ্টা করুন', 'Too many wrong codes. Try again in 15 minutes'],
   email_unverified: ['আগে ইমেইল যাচাই করুন', 'Please verify your email first'],

@@ -1,6 +1,6 @@
 // Shared dialogs: customer form, customer picker, photo field
 import { S, L, can } from './state.js';
-import { html, raw, icon, money, avatar, bookNo, openModal, toast, busy, on, $, debounce, emptyState, nf } from './ui.js';
+import { toLatin, html, raw, icon, money, avatar, bookNo, openModal, toast, busy, on, $, debounce, emptyState, nf } from './ui.js';
 import { run, uploadImage } from './api.js';
 
 export const photoField = (current, name = L('ছবি', 'Photo')) => html`<div class="field full"><label>${name}</label><div class="photo-pick">
@@ -20,31 +20,45 @@ export function bindPhoto(root, current) {
   return async () => { if (file) return uploadImage(file); return cleared ? null : current || null; };
 }
 
-export function openCustomerForm({ customer, books, defaultBook, onSaved }) {
+export function openCustomerForm({ customer, onSaved }) {
   const c = customer || {};
+  const isNew = !c.id;
   const m = openModal({
-    title: c.id ? L('কাস্টমার সম্পাদনা', 'Edit customer') : L('নতুন কাস্টমার', 'New customer'),
+    title: isNew ? L('নতুন বুক (বাকি খাতা)', 'New book (credit account)') : L('কাস্টমার সম্পাদনা', 'Edit customer'),
     body: html`<form id="cf" class="form-grid" novalidate>
+      ${isNew ? html`<div class="info-box full">${L('বুক নম্বর নিজে থেকেই বসবে: সবচেয়ে ছোট খালি নম্বর।', 'The book number is assigned automatically: the smallest free number.')}</div>` : ''}
       <div class="field full"><label for="cn">${L('নাম', 'Name')} *</label><input id="cn" class="input" maxlength="100" value="${c.name || ''}" required></div>
-      <div class="field"><label for="cp">${L('মোবাইল নম্বর', 'Mobile')}</label><input id="cp" class="input" inputmode="tel" value="${c.phone || ''}"></div>
-      <div class="field"><label for="cb">${L('বুক নম্বর', 'Book')}</label><select id="cb" class="select">${books.map((b) => html`<option value="${b.id}" ${(c.book_id || defaultBook) === b.id ? 'selected' : ''}>${bookNo(b.number)}${b.title ? ' · ' + b.title : ''}</option>`)}</select></div>
-      <div class="field"><label for="co">${L('পেশা / কাজ', 'Occupation')}</label><input id="co" class="input" maxlength="80" value="${c.occupation || ''}"></div>
-      <div class="field"><label for="ca">${L('ঠিকানা (ঐচ্ছিক)', 'Address (optional)')}</label><input id="ca" class="input" maxlength="160" value="${c.address || ''}"></div>
+      <div class="field full"><label for="cp">${L('মোবাইল নম্বর', 'Mobile')} *</label><input id="cp" class="input" inputmode="tel" autocomplete="off" maxlength="20" value="${c.phone || ''}" required></div>
+      <div class="field"><label for="fn">${L('ফোরম্যানের নাম (ঐচ্ছিক)', 'Foreman name (optional)')}</label><input id="fn" class="input" maxlength="80" value="${c.foreman_name || ''}"></div>
+      <div class="field"><label for="fp">${L('ফোরম্যানের নম্বর (ঐচ্ছিক)', 'Foreman mobile (optional)')}</label><input id="fp" class="input" inputmode="tel" autocomplete="off" maxlength="20" value="${c.foreman_phone || ''}"></div>
       ${photoField(c.photo_url)}<div class="err-box hidden full" id="cerr"></div></form>`,
-    footer: html`<button class="btn btn-outline" data-close>${L('বাতিল', 'Cancel')}</button><button class="btn btn-primary" id="csave">${L('সংরক্ষণ', 'Save')}</button>`,
+    footer: html`<button class="btn btn-outline" data-close>${L('বাতিল', 'Cancel')}</button><button class="btn btn-primary" id="csave">${isNew ? L('বুক তৈরি করুন', 'Create book') : L('সংরক্ষণ', 'Save')}</button>`,
     onMount: (el) => {
       const getPhoto = bindPhoto(el, c.photo_url);
+      const cleanPhone = (v) => toLatin(v).replace(/[\s\-()]/g, '');
+      const ok = (p) => /^\+?\d{7,15}$/.test(p);
       const save = (btn) => busy(btn, async () => {
         const name = $('#cn', el).value.trim();
         const fail = (t) => { const e = $('#cerr', el); e.textContent = t; e.classList.remove('hidden'); };
         if (!name) return fail(L('নাম লিখুন', 'Enter a name'));
+        const phone = cleanPhone($('#cp', el).value);
+        if (!ok(phone)) return fail(L('সঠিক মোবাইল নম্বর লিখুন (যেমন 01X… বা +60…)', 'Enter a valid mobile number (e.g. 01X… or +60…)'));
+        const fphone = cleanPhone($('#fp', el).value);
+        if (fphone && !ok(fphone)) return fail(L('ফোরম্যানের নম্বর সঠিক নয়', 'The foreman number is not valid'));
+        const fname = $('#fn', el).value.trim();
         try {
           const photo_url = await getPhoto();
-          const row = { book_id: $('#cb', el).value || null, name, phone: $('#cp', el).value.trim() || null, occupation: $('#co', el).value.trim() || null, address: $('#ca', el).value.trim() || null, photo_url };
           let saved;
-          if (c.id) saved = (await run(S.sb.from('customers').update(row).eq('id', c.id).select())).at(0);
-          else saved = (await run(S.sb.from('customers').insert({ ...row, shop_id: S.shop.id }).select())).at(0);
-          m.close(); toast(L('সংরক্ষণ হয়েছে', 'Saved'), { type: 'ok' }); onSaved && onSaved(saved);
+          if (isNew) {
+            const r = await rpc('create_book_customer', { p_shop: S.shop.id, p_name: name, p_phone: phone, p_foreman_name: fname || null, p_foreman_phone: fphone || null, p_photo: photo_url });
+            saved = (await run(S.sb.from('customers').select('*').eq('id', r.id))).at(0) || { id: r.id, name, phone };
+            saved.book_number = r.book_number;
+            m.close(); toast(L(`বুক ${nf(r.book_number, 0)} তৈরি হয়েছে`, `Book ${nf(r.book_number, 0)} created`), { type: 'ok' });
+          } else {
+            saved = (await run(S.sb.from('customers').update({ name, phone, foreman_name: fname || null, foreman_phone: fphone || null, photo_url }).eq('id', c.id).select())).at(0);
+            m.close(); toast(L('সংরক্ষণ হয়েছে', 'Saved'), { type: 'ok' });
+          }
+          onSaved && onSaved(saved);
         } catch (e) { fail(e.message); }
       });
       $('#csave', el).onclick = (e) => save(e.currentTarget);
@@ -68,7 +82,7 @@ export function pickCustomer({ customers, books, onNew }) {
       title: L('কাস্টমার বাছুন', 'Choose customer'),
       onClose: () => { if (!picked) resolve(null); },
       body: html`<div class="stack" style="gap:10px"><div class="search">${icon('search')}<input class="input" id="pq" placeholder="${L('নাম, মোবাইল বা বুক নম্বর', 'Name, mobile or book no.')}" autocomplete="off"></div><div id="pl">${listHtml('')}</div></div>`,
-      footer: can('customerNew') ? html`<button class="btn btn-outline" id="pnew">${icon('plus', 'i-sm')} ${L('নতুন কাস্টমার', 'New customer')}</button>` : null,
+      footer: can('customerNew') ? html`<button class="btn btn-outline" id="pnew">${icon('plus', 'i-sm')} ${L('নতুন বুক', 'New book')}</button>` : null,
       onMount: (el) => {
         $('#pq', el).focus();
         $('#pq', el).oninput = debounce((e) => { $('#pl', el).innerHTML = listHtml(e.target.value).toString(); }, 120);

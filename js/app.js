@@ -1,6 +1,6 @@
 // App boot, authentication, shell (sidebar / top bar / bottom bar) and router
 import { S, L, setLang, setTheme, applyBrand, can, ROLE_LABEL } from './state.js';
-import { html, raw, icon, $, $$, on, toast, openModal, busy, avatar, loadingBox, emptyState } from './ui.js';
+import { html, raw, icon, $, $$, on, toast, openModal, busy, avatar, loadingBox, emptyState, legalLinks, userPhoto, LINKS } from './ui.js';
 import { CONFIG } from './config.js';
 import { isConfigured, initClient, run, rpc, explain } from './api.js';
 
@@ -30,7 +30,10 @@ async function start(user) {
     const a = await S.sb.rpc('is_platform_admin');
     S.isAdmin = a.data === true;
   } catch (e) { toast(explain(e), { type: 'err' }); }
-  if (!S.shops.length && !S.isAdmin) return renderOnboarding(true);
+  if (!S.shops.length && !S.isAdmin) {
+    let acc = null; try { acc = (await S.sb.rpc('my_access')).data; } catch (e) { /* */ }
+    return acc && acc.can_create ? renderOnboarding(true) : renderGate();
+  }
   const saved = localStorage.getItem('dk_shop');
   const pick = S.shops.find((s) => s.id === saved) || S.shops[0];
   if (pick) setShop(pick);
@@ -56,7 +59,7 @@ export async function refreshShop() {
 }
 
 // ----------------------------------------------------------- auth screens ----
-const brandMark = () => html`<div class="row" style="gap:12px"><span class="logo" style="width:42px;height:42px;border-radius:11px;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-weight:700;font-size:1.2rem">দ</span><b style="font-size:1.25rem;color:inherit">${CONFIG.APP_NAME}</b></div>`;
+const brandMark = () => html`<div class="row" style="gap:12px"><span class="logo" style="width:42px;height:42px;border-radius:11px;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-weight:700;font-size:1.15rem;letter-spacing:-.5px">C</span><b style="font-size:1.25rem;color:inherit">${CONFIG.APP_NAME}</b></div>`;
 
 function renderSetup() {
   root.innerHTML = html`<div class="center-screen"><div class="card stack" style="max-width:560px">
@@ -68,36 +71,29 @@ function renderSetup() {
 }
 
 function authShell(inner) {
-  root.innerHTML = html`<div class="auth">
-    <section class="auth-art"><div>${brandMark()}<h2>${L('দোকানের বিক্রি, স্টক আর বাকি খাতা এক জায়গায়', 'Sales, stock and credit book in one place')}</h2>
-      <ul><li>${icon('check')}<span>${L('প্রতিদিনের বিক্রি ও বিল, প্রিন্টসহ', 'Daily sales and bills with print')}</span></li>
-      <li>${icon('check')}<span>${L('কাস্টমারের বাকি খাতা, জমা ও হিসাব', 'Customer credit book, payments and balances')}</span></li>
-      <li>${icon('check')}<span>${L('প্রতিটি দোকানের ডাটা আলাদা ও সুরক্ষিত', 'Every shop’s data is separate and protected')}</span></li></ul></div>
-      <p class="art-foot sm" style="opacity:.6">${L('মোবাইল, ট্যাবলেট ও কম্পিউটারে চলে', 'Works on phone, tablet and computer')}</p></section>
-    <section class="auth-form"><div class="auth-box">${inner}</div></section></div>`.toString();
+  root.innerHTML = html`<div class="auth2">
+    <main class="auth2-card">${brandMark()}${inner}</main>
+    <footer class="auth2-foot">${legalLinks()}<span class="muted xs">© 2026 CPEX Shop</span></footer></div>`.toString();
 }
 
 function renderAuth(mode = 'in') {
   const up = mode === 'up';
   authShell(html`
-    <div><h1>${up ? L('নতুন অ্যাকাউন্ট খুলুন', 'Create your account') : L('লগইন করুন', 'Sign in')}</h1>
-    <p class="muted" style="margin-top:4px">${up ? L('দোকান খোলার জন্য প্রথমে একটি অ্যাকাউন্ট দরকার।', 'You need an account first to open a shop.') : L('আপনার দোকানের হিসাবে ফিরে আসুন।', 'Welcome back to your shop.')}</p></div>
-    <button class="btn btn-outline btn-lg btn-block" id="g">
-      <svg class="i" viewBox="0 0 24 24" style="stroke:none"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.4z"/><path fill="#34A853" d="M12 23c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.4 1.1-3.9 1.1-3 0-5.5-2-6.4-4.7H1.8v3A11.5 11.5 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.6 13.7a6.9 6.9 0 0 1 0-4.4v-3H1.8a11.5 11.5 0 0 0 0 10.4z"/><path fill="#EA4335" d="M12 5.4c1.7 0 3.2.6 4.4 1.7l3.3-3.3A11.4 11.4 0 0 0 12 1 11.5 11.5 0 0 0 1.8 6.3l3.8 3C6.5 6.5 9 5.4 12 5.4z"/></svg>
-      ${L('Google দিয়ে চালিয়ে যান', 'Continue with Google')}</button>
-    <div class="divider">${L('অথবা ইমেইল দিয়ে', 'or with email')}</div>
+    <div><h1 class="auth2-h">${up ? L('নতুন অ্যাকাউন্ট', 'Create account') : L('স্বাগতম!', 'Welcome Back!')}</h1>
+    <p class="muted" style="margin:4px 0 0">${up ? L('অ্যাকাউন্ট খোলার পর দোকান খুলতে অ্যাডমিনের দেওয়া গোপন কোড লাগবে।', 'After signing up you need the secret code from the admin to open a shop.') : L('আপনার দোকানের বিক্রি, স্টক ও বাকি খাতা সামলাতে সাইন ইন করুন।', 'Sign in to manage your shop sales, stock and credit book.')}</p></div>
     <form id="f" class="stack" style="gap:14px" novalidate>
       ${up ? html`<div class="field"><label for="nm">${L('আপনার নাম', 'Your name')}</label><input id="nm" class="input" autocomplete="name" required></div>` : ''}
-      <div class="field"><label for="em">${L('ইমেইল', 'Email')}</label><input id="em" type="email" class="input" autocomplete="email" inputmode="email" required></div>
-      <div class="field"><label for="pw">${L('পাসওয়ার্ড', 'Password')}</label><input id="pw" type="password" class="input" autocomplete="${up ? 'new-password' : 'current-password'}" minlength="6" required></div>
+      <div class="field"><label for="em">${L('ইমেইল', 'Email Address')}</label><input id="em" type="email" class="input" autocomplete="email" inputmode="email" placeholder="you@gmail.com" required></div>
+      <div class="field"><div class="row between"><label for="pw">${L('পাসওয়ার্ড', 'Password')}</label>${up ? '' : html`<button type="button" class="link-btn" id="forgot">${L('পাসওয়ার্ড ভুলে গেছেন?', 'Forgot Password?')}</button>`}</div><input id="pw" type="password" class="input" autocomplete="${up ? 'new-password' : 'current-password'}" minlength="6" required></div>
       <div class="err-box hidden" id="err"></div><div class="info-box hidden" id="info"></div>
-      <button class="btn btn-primary btn-lg btn-block" type="submit">${up ? L('অ্যাকাউন্ট খুলুন', 'Create account') : L('লগইন', 'Sign in')}</button>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">${up ? L('অ্যাকাউন্ট খুলুন', 'Create account') : L('সাইন ইন', 'Sign In')}</button>
     </form>
-    <div class="row between wrap sm">
-      ${up ? html`<span></span>` : html`<button class="btn btn-ghost btn-sm" id="forgot">${L('পাসওয়ার্ড ভুলে গেছেন?', 'Forgot password?')}</button>`}
-      <button class="btn btn-ghost btn-sm" id="sw">${up ? L('আগে থেকেই অ্যাকাউন্ট আছে? লগইন', 'Have an account? Sign in') : L('নতুন? অ্যাকাউন্ট খুলুন', 'New here? Create account')}</button>
-    </div>
-    <div class="row" style="justify-content:center;gap:6px"><button class="btn btn-ghost btn-sm" id="lg">${icon('globe', 'i-sm')} ${S.lang === 'bn' ? 'English' : 'বাংলা'}</button></div>`);
+    <div class="divider">${L('অথবা', 'or')}</div>
+    <button class="btn btn-outline btn-lg btn-block" id="g" type="button">
+      <svg class="i" viewBox="0 0 24 24" style="stroke:none"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.4z"/><path fill="#34A853" d="M12 23c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.4 1.1-3.9 1.1-3 0-5.5-2-6.4-4.7H1.8v3A11.5 11.5 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.6 13.7a6.9 6.9 0 0 1 0-4.4v-3H1.8a11.5 11.5 0 0 0 0 10.4z"/><path fill="#EA4335" d="M12 5.4c1.7 0 3.2.6 4.4 1.7l3.3-3.3A11.4 11.4 0 0 0 12 1 11.5 11.5 0 0 0 1.8 6.3l3.8 3C6.5 6.5 9 5.4 12 5.4z"/></svg>
+      ${L('Google দিয়ে চালিয়ে যান', 'Continue with Google')}</button>
+    <p class="auth2-switch">${up ? L('আগে থেকেই অ্যাকাউন্ট আছে?', 'Already have an account?') : L('অ্যাকাউন্ট নেই?', 'Don’t have an account?')} <button type="button" class="link-btn" id="sw">${up ? L('সাইন ইন', 'Sign In') : L('রেজিস্টার', 'Register')}</button></p>
+    <div class="row" style="justify-content:center"><button class="btn btn-ghost btn-sm" id="lg" type="button">${icon('globe', 'i-sm')} ${S.lang === 'bn' ? 'English' : 'বাংলা'}</button></div>`);
   const err = (m) => { const e = $('#err'); e.textContent = m; e.classList.remove('hidden'); $('#info').classList.add('hidden'); };
   const redirectTo = location.origin + location.pathname;
   $('#sw').onclick = () => renderAuth(up ? 'in' : 'up');
@@ -146,11 +142,40 @@ function renderNewPassword() {
 }
 
 // first shop (or another shop) creation
+// ---------------------------------------------------- access-code screen ----
+function renderGate() {
+  authShell(html`<div><h1>${L('গোপন কোড দিন', 'Enter your access code')}</h1>
+    <p class="muted" style="margin-top:4px">${L('দোকান খুলতে অ্যাডমিনের দেওয়া কোড লাগবে। একবার কোড দিলে এই ইমেইলে আর লাগবে না।', 'You need the code given by the admin to open a shop. Once used, this email never needs it again.')}</p></div>
+    <div class="info-box">${S.user?.email || ''}</div>
+    <form id="f" class="stack" style="gap:14px" novalidate>
+      <div class="field"><label for="ac">${L('গোপন কোড', 'Access code')}</label><input id="ac" class="input lg" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" maxlength="20" style="letter-spacing:2px;text-transform:uppercase"></div>
+      <div class="err-box hidden" id="err"></div>
+      <button class="btn btn-primary btn-lg btn-block" id="go" type="submit">${L('চালিয়ে যান', 'Continue')}</button>
+    </form>
+    <p class="muted sm">${L('কোড না থাকলে যিনি আপনাকে সাইটের লিংক দিয়েছেন তার সাথে যোগাযোগ করুন। কর্মচারী হলে দোকানের মালিক আপনাকে ইনভাইট করলেই হবে, কোড লাগবে না।', 'No code? Ask the person who gave you this site. Staff only need an invite from the shop owner, no code.')}</p>
+    <div class="row between"><button class="btn btn-ghost btn-sm" id="lg">${icon('globe', 'i-sm')} ${S.lang === 'bn' ? 'English' : 'বাংলা'}</button><button class="btn btn-ghost btn-sm" id="so-out">${icon('logout', 'i-sm')} ${L('লগআউট', 'Sign out')}</button></div>`);
+  const err = (m) => { const e = $('#err'); e.textContent = m; e.classList.remove('hidden'); };
+  $('#lg').onclick = () => { setLang(S.lang === 'bn' ? 'en' : 'bn'); renderGate(); };
+  $('#so-out').onclick = () => S.sb.auth.signOut();
+  $('#f').onsubmit = (e) => {
+    e.preventDefault();
+    const code = $('#ac').value.trim();
+    if (code.replace(/[^A-Za-z0-9]/g, '').length < 8) return err(L('পুরো কোডটি লিখুন', 'Enter the full code'));
+    busy($('#go'), async () => {
+      try {
+        const r = await rpc('redeem_access_code', { p_code: code });
+        if (r !== 'ok') return err(L('কোডটি সঠিক নয়, মেয়াদ শেষ বা আগেই ব্যবহার হয়েছে', 'This code is not valid, has expired, or was already used'));
+        renderOnboarding(true);
+      } catch (x) { err(x.message); }
+    });
+  };
+}
+
 function renderOnboarding(first) {
   const form = html`<form id="f" class="stack" style="gap:14px" novalidate>
     <div class="field"><label for="sn">${L('দোকানের নাম', 'Shop name')} *</label><input id="sn" class="input lg" maxlength="80" placeholder="${L('যেমন: রহিম স্টোর', 'e.g. Rahim Store')}" required></div>
     <div class="field"><label for="sp">${L('মোবাইল নম্বর (ঐচ্ছিক)', 'Phone (optional)')}</label><input id="sp" class="input" inputmode="tel" autocomplete="tel"></div>
-    <div class="field"><label for="so">${L('আপনার নাম', 'Your name')}</label><input id="so" class="input" autocomplete="name" value="${S.user?.user_metadata?.full_name || ''}"></div>
+    <div class="field"><label for="so">${L('আপনার নাম (কর্মচারী তালিকা ও অ্যাক্টিভিটি লগে দেখাবে)', 'Your name (shown in the team list and activity log)')}</label><input id="so" class="input" autocomplete="name" value="${S.user?.user_metadata?.full_name || ''}"></div>
     <div class="err-box hidden" id="err"></div></form>`;
   const submit = async (btn) => busy(btn, async () => {
     const name = $('#sn').value.trim();
@@ -189,6 +214,7 @@ const NAV = () => [
   { id: 'team', ic: 'users', t: L('কর্মচারী', 'Team'), show: can('team'), g: 'manage' },
   { id: 'activity', ic: 'list', t: L('অ্যাক্টিভিটি লগ', 'Activity Log'), show: can('audit'), g: 'manage' },
   { id: 'settings', ic: 'settings', t: L('সেটিংস', 'Settings'), show: can('settings'), g: 'manage' },
+  { id: 'faq', ic: 'help', t: L('সাহায্য ও প্রশ্নোত্তর', 'Help & FAQ'), show: true, g: 'manage' },
   { id: 'admin', ic: 'shield', t: L('সুপার অ্যাডমিন', 'Super Admin'), show: S.isAdmin, g: 'manage' },
 ].filter((n) => n.show);
 
@@ -198,7 +224,7 @@ const navLink = (n) => html`<a href="#/${n.id}" data-nav="${n.id}" class="${curP
 export function renderShell() {
   const nav = NAV(); const main = nav.filter((n) => n.g === 'main'); const manage = nav.filter((n) => n.g === 'manage');
   const s = S.shop;
-  const logo = s && s.logo_url ? html`<span class="logo"><img src="${s.logo_url}" alt=""></span>` : html`<span class="logo">${s ? (s.name.trim()[0] || 'দ').toUpperCase() : 'দ'}</span>`;
+  const logo = s && s.logo_url ? html`<span class="logo"><img src="${s.logo_url}" alt=""></span>` : html`<span class="logo">${s ? (s.name.trim()[0] || 'C').toUpperCase() : 'C'}</span>`;
   const mobileTabs = [
     { id: 'dashboard', ic: 'home', t: L('হোম', 'Home') },
     { id: 'credit', ic: 'book', t: L('বাকি', 'Credit') },
@@ -217,7 +243,7 @@ export function renderShell() {
         <div class="title grow truncate" id="ptitle"></div>
         <button class="btn btn-ghost btn-icon btn-sm" id="b-lang" title="${L('ভাষা', 'Language')}" aria-label="${L('ভাষা', 'Language')}"><b style="font-size:.78rem">${S.lang === 'bn' ? 'EN' : 'বাং'}</b></button>
         <button class="btn btn-ghost btn-icon btn-sm" id="b-theme" aria-label="${L('থিম', 'Theme')}">${icon(S.theme === 'dark' ? 'sun' : 'moon')}</button>
-        <button class="btn btn-ghost btn-icon btn-sm" id="b-user" aria-label="${L('অ্যাকাউন্ট', 'Account')}">${icon('user')}</button>
+        <button class="btn btn-ghost btn-icon btn-sm" id="b-user" aria-label="${L('অ্যাকাউন্ট', 'Account')}">${userPhoto() ? avatar(S.user?.email, userPhoto(), 'xs round') : icon('user')}</button>
       </header>
       <main id="page" class="page"></main>
     </div></div>
@@ -241,17 +267,15 @@ function openAccount() {
   const m = openModal({
     title: L('আমার অ্যাকাউন্ট', 'My account'),
     body: html`<div class="stack" style="gap:16px">
-      <div class="row">${avatar(S.user?.email, null, 'sm')}<div class="grow"><b class="truncate" style="display:block">${S.user?.user_metadata?.full_name || S.user?.email}</b><span class="muted sm">${S.user?.email} ${S.role ? '· ' + ROLE_LABEL()[S.role] : ''}</span></div></div>
-      ${S.shops.length ? html`<div class="field"><label>${L('দোকান বদলান', 'Switch shop')}</label><select class="select" id="sw-shop">${S.shops.map((s) => html`<option value="${s.id}" ${S.shop && s.id === S.shop.id ? 'selected' : ''}>${s.name}</option>`)}</select></div>` : ''}
-      <div class="row wrap"><button class="btn btn-outline" id="a-new">${icon('plus', 'i-sm')} ${L('নতুন দোকান', 'Add shop')}</button>
+      <div class="row">${avatar(S.user?.email, userPhoto(), 'sm round')}<div class="grow"><b class="truncate" style="display:block">${S.user?.user_metadata?.full_name || S.user?.email}</b><span class="muted sm">${S.user?.email} ${S.role ? '· ' + ROLE_LABEL()[S.role] : ''}</span></div></div>
+      ${S.shop ? html`<div class="muted sm">${L('দোকান', 'Shop')}: <b>${S.shop.name}</b></div>` : ''}
+      <div class="row wrap">
         <button class="btn btn-outline" id="a-lang">${icon('globe', 'i-sm')} ${S.lang === 'bn' ? 'English' : 'বাংলা'}</button>
         <button class="btn btn-outline" id="a-theme">${icon(S.theme === 'dark' ? 'sun' : 'moon', 'i-sm')} ${S.theme === 'dark' ? L('লাইট', 'Light') : L('ডার্ক', 'Dark')}</button></div>
+      <div class="muted xs">${legalLinks()}</div>
     </div>`,
     footer: html`<button class="btn btn-soft-danger" id="a-out">${icon('logout', 'i-sm')} ${L('লগআউট', 'Sign out')}</button>`,
     onMount: (el) => {
-      const sw = el.querySelector('#sw-shop');
-      if (sw) sw.onchange = () => { setShop(S.shops.find((s) => s.id === sw.value)); m.close(); renderShell(); location.hash = '#/dashboard'; route(); };
-      el.querySelector('#a-new').onclick = () => { m.close(); renderOnboarding(false); };
       el.querySelector('#a-lang').onclick = () => { setLang(S.lang === 'bn' ? 'en' : 'bn'); m.close(); renderShell(); route(); };
       el.querySelector('#a-theme').onclick = () => { setTheme(S.theme === 'dark' ? 'light' : 'dark'); m.close(); renderShell(); route(); };
       el.querySelector('#a-out').onclick = async () => { m.close(); await S.sb.auth.signOut(); };
@@ -273,6 +297,7 @@ const PAGES = {
   team: () => import('./pages/team.js'),
   activity: () => import('./pages/activity.js'),
   settings: () => import('./pages/settings.js'),
+  faq: () => import('./pages/faq.js'),
   admin: () => import('./pages/admin.js'),
 };
 const GUARD = { pos: 'sell', purchases: 'purchase', reports: 'report', team: 'team', activity: 'audit', settings: 'settings' };
