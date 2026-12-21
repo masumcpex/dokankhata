@@ -1,6 +1,6 @@
 {
-  "name": "দোকানখাতা",
-  "short_name": "দোকানখাতা",
+  "name": "CPEX Shop",
+  "short_name": "CPEX",
   "description": "দোকানের বিক্রি, স্টক ও বাকি খাতা",
   "start_url": "./index.html",
   "scope": "./",

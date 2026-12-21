@@ -1,6 +1,6 @@
 // Service worker: app shell works fast and survives a flaky connection.
 // Database calls (Supabase) are never cached — money data is always live.
-const VER = 'dk-v2';
+const VER = 'dk-v4';
 self.addEventListener('install', (e) => { self.skipWaiting(); });
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== VER) await caches.delete(k);
