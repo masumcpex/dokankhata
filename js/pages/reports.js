@@ -1,6 +1,7 @@
 import { S, L, can } from '../state.js';
 import { html, icon, money, nf, qtyf, unitName, fdate, todayStr, addDays, monthStart, on, $, $$, toast, emptyState, downloadCSV } from '../ui.js';
 import { run, rpc, fetchAll } from '../api.js';
+import { barChart } from '../charts.js';
 
 export async function render(ctx) {
   const { el } = ctx; ctx.title(L('রিপোর্ট', 'Reports'));
@@ -21,20 +22,38 @@ export async function render(ctx) {
       if (my !== token || !ctx.alive()) return;
       const p = r.period; const profit = priv ? p.sales - p.cogs - p.expenses : null;
       const dFmt = (d) => fdate(d);
+      const pct = (v, t) => (t > 0 ? Math.max(0, Math.min(100, Math.round((Number(v) / Number(t)) * 100))) : 0);
+      const hbar = (label, v, max, tone) => html`<div class="hbar"><div class="hbar-top"><span class="truncate">${label}</span><b>${money(v)}</b></div><div class="hbar-track"><i class="${tone}" style="width:${Math.max(Number(v) > 0 ? 3 : 0, pct(v, max))}%"></i></div></div>`;
+      const top = [...r.by_product].sort((x, y) => y.revenue - x.revenue).slice(0, 5);
       out.innerHTML = html`<div class="print-only" style="padding-bottom:8px"><h2>${S.shop.name}</h2><div>${L('রিপোর্ট: ', 'Report: ')}${dFmt(f.from)} – ${dFmt(f.to)}</div></div>
-        <div class="stats"><div class="card stat"><div class="label">${L('মোট বিক্রি', 'Sales')}</div><div class="value">${money(p.sales)}</div><div class="hint">${L(`${nf(p.bills, 0)}টি বিল`, `${nf(p.bills, 0)} bills`)}</div></div>
-          <div class="card stat"><div class="label">${L('নগদ / বাকি বিক্রি', 'Cash / Credit sales')}</div><div class="value" style="font-size:1.15rem">${money(p.cash_sales)} / ${money(p.credit_sales)}</div></div>
-          ${priv ? html`<div class="card stat"><div class="label">${L('কেনাকাটা', 'Purchases')}</div><div class="value">${money(p.purchases)}</div></div>` : ''}
-          <div class="card stat"><div class="label">${L('খরচ', 'Expenses')}</div><div class="value">${money(p.expenses)}</div></div>
-          <div class="card stat"><div class="label">${L('বাকি আদায়', 'Dues collected')}</div><div class="value">${money(p.collections)}</div></div>
-          <div class="card stat"><div class="label">${L('নতুন বাকি পড়েছে', 'New dues')}</div><div class="value">${money(p.new_due)}</div><div class="hint">${L('মোট বাকি এখন ', 'Total due now ')}${money(r.total_due)}</div></div>
-          ${priv ? html`<div class="card stat"><div class="label">${L('আনুমানিক লাভ / ক্ষতি', 'Est. profit / loss')}</div><div class="value ${profit < 0 ? 'due' : 'clear'}">${money(profit)}</div><div class="hint">${L('বিক্রি − পণ্যের ক্রয়মূল্য − খরচ', 'Sales − cost of goods − expenses')}</div></div>` : ''}</div>
+        <div class="card rep-hero"><div class="muted sm">${L('মোট বিক্রি', 'Total sales')}</div><div class="rep-big">${money(p.sales)}</div>
+          <div class="rep-chips"><span class="badge">${L(`${nf(p.bills, 0)}টি বিল`, `${nf(p.bills, 0)} bills`)}</span><span class="badge">${L('গড় বিল ', 'Avg bill ')}${money(p.bills ? p.sales / p.bills : 0)}</span>${priv ? html`<span class="badge ${profit < 0 ? 'bad' : 'ok'}">${profit < 0 ? L('ক্ষতি ', 'Loss ') : L('লাভ ', 'Profit ')}${money(Math.abs(profit))}</span>` : ''}</div></div>
+        <div class="grid g2 rep-grid">
+          <div class="card stack" style="gap:12px"><h3 class="rep-h">${L('নগদ বনাম বাকি বিক্রি', 'Cash vs credit sales')}</h3>
+            <div class="cmix"><i class="a" style="width:${pct(p.cash_sales, p.sales)}%"></i><i class="b" style="width:${100 - pct(p.cash_sales, p.sales)}%"></i></div>
+            <div class="row between wrap sm"><span><span class="dot a"></span>${L('নগদ', 'Cash')} <b>${money(p.cash_sales)}</b> · ${nf(pct(p.cash_sales, p.sales), 0)}%</span><span><span class="dot b"></span>${L('বাকি', 'Credit')} <b>${money(p.credit_sales)}</b> · ${p.sales ? nf(100 - pct(p.cash_sales, p.sales), 0) : '০'}%</span></div></div>
+          <div class="card stack" style="gap:12px"><h3 class="rep-h">${priv ? L('আয়-ব্যয় ও লাভ', 'Income, costs and profit') : L('বিক্রি ও খরচ', 'Sales and expenses')}</h3>
+            ${hbar(L('বিক্রি', 'Sales'), p.sales, p.sales, '')}
+            ${priv ? hbar(L('পণ্যের ক্রয়মূল্য', 'Cost of goods'), p.cogs, p.sales, 'warn') : ''}
+            ${hbar(L('খরচ', 'Expenses'), p.expenses, p.sales, 'warn')}
+            ${priv ? hbar(profit < 0 ? L('ক্ষতি', 'Loss') : L('আনুমানিক লাভ', 'Est. profit'), Math.abs(profit), p.sales, profit < 0 ? 'bad' : 'ok') : ''}
+            ${priv ? html`<div class="muted xs">${L('কেনাকাটা এই সময়ে ', 'Purchases in this period: ')}${money(p.purchases)}</div>` : ''}</div>
+          <div class="card stack" style="gap:12px"><h3 class="rep-h">${L('বাকির অবস্থা', 'Credit position')}</h3>
+            ${hbar(L('নতুন বাকি পড়েছে', 'New dues'), p.new_due, Math.max(p.new_due, p.collections), 'bad')}
+            ${hbar(L('বাকি আদায়', 'Dues collected'), p.collections, Math.max(p.new_due, p.collections), 'ok')}
+            <div class="row between sm" style="border-top:1px solid var(--line);padding-top:10px"><span class="muted">${L('মোট বাকি এখন', 'Total due now')}</span><b class="due">${money(r.total_due)}</b></div></div>
+          <div class="card stack" style="gap:12px"><h3 class="rep-h">${L('সেরা ৫ পণ্য', 'Top 5 products')}</h3>
+            ${top.length ? top.map((x) => hbar(x.name, x.revenue, top[0].revenue, '')) : html`<div class="muted sm">—</div>`}</div>
+          <div class="card stack" style="gap:12px"><h3 class="rep-h">${L('খরচের ধরন', 'Where the money went')}</h3>
+            ${r.expense_by_category.length ? r.expense_by_category.slice(0, 5).map((d) => hbar(d.category, d.amount, r.expense_by_category[0].amount, 'warn')) : html`<div class="muted sm">${L('কোনো খরচ নেই', 'No expenses')}</div>`}</div>
+          <div class="card stack" style="gap:8px"><h3 class="rep-h">${L('দিনের বিক্রির ধারা', 'Daily sales trend')}</h3><div id="trend" class="chart-box"></div></div></div>
         <div class="card pad0"><div class="card-head" style="padding:16px 16px 0"><h2>${L('পণ্য অনুযায়ী বিক্রি', 'Product-wise sales')}</h2><button class="btn btn-ghost btn-sm no-print" id="c-prod">${icon('download', 'i-sm')} CSV</button></div>
           ${r.by_product.length ? html`<div class="tbl-wrap"><table class="tbl stackable"><thead><tr><th>${L('পণ্য', 'Product')}</th><th class="r">${L('বিক্রি পরিমাণ', 'Qty sold')}</th><th class="r">${L('বিক্রয় মূল্য', 'Revenue')}</th>${priv ? html`<th class="r">${L('লাভ', 'Profit')}</th>` : ''}</tr></thead><tbody>${r.by_product.map((x) => html`<tr><td class="bold" data-l="">${x.name}</td><td class="r num" data-l="${L('পরিমাণ', 'Qty')}">${qtyf(x.qty)} ${unitName(x.unit)}</td><td class="r num" data-l="${L('বিক্রয়', 'Revenue')}">${money(x.revenue)}</td>${priv ? html`<td class="r num ${x.revenue - x.cost < 0 ? 'due' : ''}" data-l="${L('লাভ', 'Profit')}">${money(x.revenue - x.cost)}</td>` : ''}</tr>`)}</tbody></table></div>` : emptyState('chart', L('এই সময়ে কোনো বিক্রি নেই', 'No sales in this period'))}</div>
         <div class="grid g2"><div class="card pad0"><div class="card-head" style="padding:16px 16px 0"><h2>${L('দিন অনুযায়ী', 'Day by day')}</h2><button class="btn btn-ghost btn-sm no-print" id="c-day">${icon('download', 'i-sm')} CSV</button></div>
           ${r.by_day.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L('তারিখ', 'Date')}</th><th class="r">${L('বিল', 'Bills')}</th><th class="r">${L('বিক্রি', 'Sales')}</th></tr></thead><tbody>${r.by_day.map((d) => html`<tr><td>${dFmt(d.d)}</td><td class="r num">${nf(d.bills, 0)}</td><td class="r num bold">${money(d.sales)}</td></tr>`)}</tbody></table></div>` : emptyState('chart', '—')}</div>
           <div class="card pad0"><div class="card-head" style="padding:16px 16px 0"><h2>${L('খরচের ধরন', 'Expenses by category')}</h2></div>
           ${r.expense_by_category.length ? html`<div class="tbl-wrap"><table class="tbl"><tbody>${r.expense_by_category.map((d) => html`<tr><td>${d.category}</td><td class="r num bold">${money(d.amount)}</td></tr>`)}</tbody></table></div>` : emptyState('wallet', L('কোনো খরচ নেই', 'No expenses'))}</div></div>`.toString();
+      if (r.by_day.length) barChart($('#trend', el), r.by_day.map((d) => ({ d: d.d, v: Number(d.sales) })), { label: (d) => fdate(d.d).replace(/,?\s*\d{4}$/, ''), value: (d) => d.v, tip: (d) => `${fdate(d.d)} · ${money(d.v)}` }); else $('#trend', el).innerHTML = '<div class="muted sm">—</div>';
       $('#c-prod', el).onclick = () => downloadCSV('product-sales.csv', [['product', 'unit', 'qty', 'revenue', ...(priv ? ['cost', 'profit'] : [])], ...r.by_product.map((x) => [x.name, x.unit, x.qty, x.revenue, ...(priv ? [x.cost, x.revenue - x.cost] : [])])]);
       $('#c-day', el).onclick = () => downloadCSV('daily-sales.csv', [['date', 'bills', 'sales', 'due'], ...r.by_day.map((d) => [d.d, d.bills, d.sales, d.due])]);
     } catch (e) { if (my === token) out.innerHTML = html`<div class="err-box">${e.message}</div>`.toString(); }

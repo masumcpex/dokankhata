@@ -23,10 +23,10 @@ export async function render(ctx) {
 
   el.innerHTML = html`<div class="stack">
     <div class="page-head no-print"><div class="row"><a class="btn btn-ghost btn-icon" href="#/credit" aria-label="${L('পিছনে', 'Back')}">${icon('back')}</a>${avatar(c.name, c.photo_url, 'sm round')}<div><h1>${c.name}</h1>
-      <div class="sub">${book ? bookNo(book.number) : ''}${c.occupation ? ' · ' + c.occupation : ''}${c.phone ? html` · <a href="tel:${c.phone}">${c.phone}</a>` : ''}${c.address ? ' · ' + c.address : ''}</div></div></div>
+      <div class="sub">${book ? bookNo(book.number) : ''}${c.occupation ? ' · ' + c.occupation : ''}${c.phone ? html` · <a href="tel:${c.phone}">${c.phone}</a>` : ''}${c.address ? ' · ' + c.address : ''}${c.foreman_name ? html` · ${L('ফোরম্যান: ', 'Foreman: ')}${c.foreman_name}${c.foreman_phone ? html` (<a href="tel:${c.foreman_phone}">${c.foreman_phone}</a>)` : ''}` : ''}</div></div></div>
       <div class="actions">${can('credit') ? html`<button class="btn btn-accent" id="chg">${icon('plus', 'i-sm')} ${L('বাকি যোগ', 'Add credit')}</button><button class="btn btn-primary" id="pay" ${c.balance <= 0 ? 'disabled' : ''}>${icon('wallet', 'i-sm')} ${L('টাকা জমা', 'Payment')}</button>` : ''}
         <button class="btn btn-outline" id="print">${icon('print', 'i-sm')} ${L('স্টেটমেন্ট PDF', 'Statement PDF')}</button>
-        ${can('customerEdit') ? html`<button class="btn btn-outline btn-icon" id="edit" aria-label="${L('সম্পাদনা', 'Edit')}">${icon('edit')}</button>` : ''}</div></div>
+        ${can('customerEdit') ? html`<button class="btn btn-outline btn-icon" id="edit" aria-label="${L('সম্পাদনা', 'Edit')}">${icon('edit')}</button><button class="btn btn-outline btn-icon" id="del" aria-label="${L('কাস্টমার মুছুন', 'Delete customer')}" title="${L('কাস্টমার মুছুন', 'Delete customer')}">${icon('trash')}</button>` : ''}</div></div>
 
     <div class="stats no-print">
       <div class="card stat"><div class="label">${L('বর্তমান বাকি', 'Current due')}</div><div class="value ${c.balance > 0 ? 'due' : 'clear'}">${money(c.balance)}</div></div>
@@ -59,6 +59,12 @@ export async function render(ctx) {
   if (q('#chg')) q('#chg').onclick = () => openCharge({ customer: c, onDone: reload });
   if (q('#pay')) q('#pay').onclick = () => openPayment({ customer: c, onDone: reload });
   q('#print').onclick = () => window.print();
+  if (q('#del')) q('#del').onclick = async () => {
+    if (Math.abs(Number(c.balance)) > 0.004) return toast(L('এই কাস্টমারের হিসাব মেটেনি। আগে বাকি/জমা শূন্য করুন, তারপর মুছুন।', 'This customer still has a balance. Settle it to zero first, then delete.'), { type: 'err', ms: 5000 });
+    const r = await confirmBox({ title: L(`“${c.name}” কে মুছবেন?`, `Delete “${c.name}”?`), message: L('কাস্টমার তালিকা থেকে সরে যাবে। পুরনো হিসাব ও বিল অডিট রেকর্ডে থেকে যাবে।', 'The customer will be removed from the lists. Past entries and bills stay in the audit history.'), danger: true, confirmText: L('হ্যাঁ, মুছুন', 'Yes, delete') });
+    if (!r.ok) return;
+    try { await run(S.sb.from('customers').update({ active: false }).eq('id', c.id)); toast(L('কাস্টমার মোছা হয়েছে', 'Customer deleted'), { type: 'ok' }); ctx.go('credit'); } catch (err) { toast(err.message, { type: 'err' }); }
+  };
   if (q('#edit')) q('#edit').onclick = () => openCustomerForm({ customer: c, books, onSaved: reload });
   q('#csv').onclick = () => downloadCSV(`statement-${c.name}.csv`, [['date', 'details', 'charge', 'payment', 'balance', 'status'], ...ledger.map((e) => [e.entry_date, e.sales ? e.sales.invoice_no : e.note || e.kind, e.kind === 'charge' ? e.amount : '', e.kind === 'payment' ? e.amount : '', e.status === 'active' ? e.bal : '', e.status])]);
   on(el, 'click', '[data-bill]', (e, tr) => ctx.go('bills/' + tr.dataset.bill));
