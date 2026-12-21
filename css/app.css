@@ -468,3 +468,46 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .soon-ic .i { width: 28px; height: 28px; }
 .soon b { font-size: 1.1rem; }
 .soon p { margin: 0; color: var(--muted); line-height: 1.6; max-width: 32ch; }
+
+/* FAQ */
+.faq details { border-bottom: 1px solid var(--line); }
+.faq details:last-child { border-bottom: 0; }
+.faq summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; font-weight: 600; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary .i { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform .15s; }
+.faq details[open] summary .i { transform: rotate(180deg); }
+.faq p { margin: 0; padding: 0 16px 16px; color: var(--ink-2); line-height: 1.7; }
+
+/* book number badge */
+.bk-badge { flex: none; min-width: 40px; height: 34px; padding: 0 8px; display: inline-grid; place-items: center; border-radius: 9px; background: var(--brand-soft); color: var(--brand-strong); font-weight: 700; font-variant-numeric: tabular-nums; font-size: .95rem; }
+
+/* sign-in screens (centered card) */
+.auth2 { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px 16px; background: #F2F5F3; }
+[data-theme="dark"] .auth2 { background: var(--bg); }
+.auth2-card { width: min(420px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 28px 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 10px 30px rgba(20, 40, 30, .08); }
+.auth2-h { margin: 0; font-size: 1.6rem; }
+.auth2-switch { margin: 0; text-align: center; color: var(--muted); font-size: .92rem; }
+.auth2-foot { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--brand); font: inherit; font-weight: 600; cursor: pointer; font-size: .88rem; }
+.link-btn:hover { text-decoration: underline; }
+.legal-links { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
+.legal-links a { color: var(--muted); font-size: .82rem; text-decoration: none; }
+.legal-links a:hover { color: var(--brand); text-decoration: underline; }
+@media (max-width: 480px) { .auth2 { justify-content: flex-start; padding-top: 28px; } .auth2-card { padding: 22px 18px; } }
+
+/* report cards */
+.rep-hero { padding: 20px; background: linear-gradient(135deg, var(--brand-soft), var(--surface)); }
+.rep-big { font-size: clamp(1.9rem, 6vw, 2.6rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; margin: 2px 0 10px; font-variant-numeric: tabular-nums; }
+.rep-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.rep-h { margin: 0; font-size: 1rem; }
+.hbar { display: grid; gap: 5px; }
+.hbar-top { display: flex; justify-content: space-between; gap: 10px; font-size: .9rem; }
+.hbar-top b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hbar-track { height: 9px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.hbar-track i { display: block; height: 100%; border-radius: 999px; background: var(--brand); }
+.hbar-track i.warn { background: var(--accent); } .hbar-track i.bad { background: var(--danger); } .hbar-track i.ok { background: var(--ok); }
+.cmix { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--surface-2); }
+.cmix i.a { background: var(--brand); } .cmix i.b { background: var(--accent); }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; } .dot.a { background: var(--brand); } .dot.b { background: var(--accent); }
+.rep-grid .chart-box { min-height: 220px; }
+@media (min-width: 900px) { .rep-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
