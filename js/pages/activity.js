@@ -26,7 +26,7 @@ export async function render(ctx) {
     const n = a.new_data || {}, o = a.old_data || {}, d = a.new_data || a.old_data || {};
     if (a.entity === 'sales') return a.action === 'update' && n.status === 'void' ? `${d.invoice_no} — ${L('বাতিল', 'cancelled')}: ${n.void_reason || ''}` : `${d.invoice_no} · ${money(d.total)}${d.customer_id && cn[d.customer_id] ? ' · ' + cn[d.customer_id] : ''}`;
     if (a.entity === 'purchases') return a.action === 'update' && n.status === 'void' ? `${d.invoice_no} — ${L('বাতিল', 'cancelled')}: ${n.void_reason || ''}` : `${d.invoice_no} · ${money(d.total)}`;
-    if (a.entity === 'credit_entries') return `${cn[d.customer_id] || ''} · ${d.kind === 'charge' ? L('বাকি', 'Credit') : L('জমা', 'Payment')} ${money(d.amount)}${a.action === 'update' && n.status === 'void' ? ' — ' + L('বাতিল', 'cancelled') : ''}`;
+    if (a.entity === 'credit_entries') return `${cn[d.customer_id] || ''} · ${d.kind === 'charge' ? L('বাকি', 'Credit') : d.kind === 'cash' ? L('নগদ', 'Cash') : d.kind === 'online_qr' ? L('অনলাইন', 'Online') : L('জমা', 'Payment')} ${money(d.amount)}${a.action === 'update' && n.status === 'void' ? ' — ' + L('বাতিল', 'cancelled') : ''}`;
     if (a.entity === 'stock_movements') return `${n.reason} ${n.qty_change}`;
     if (a.entity === 'shop_members') return `${d.display_name || d.email || ''} · ${d.role}`;
     return d.name || d.title || d.email || '';

@@ -1,5 +1,5 @@
 import { S, L, can } from '../state.js';
-import { html, raw, icon, money, nf, avatar, bookNo, on, $, $$, debounce, toast, busy, emptyState, openModal, toNum, r2, downloadCSV } from '../ui.js';
+import { html, raw, icon, money, nf, avatar, bkTag, on, $, $$, debounce, toast, busy, emptyState, openModal, toNum, r2, downloadCSV } from '../ui.js';
 import { run, rpc, fetchAll } from '../api.js';
 import { openCustomerForm, pickCustomer, openPayment } from '../forms.js';
 
@@ -41,11 +41,11 @@ export async function render(ctx) {
     $('#sum', el).innerHTML = html`<div class="card stat"><div class="label"><span class="ic bad">${icon('book', 'i-sm')}</span>${L('মোট বাকি', 'Total due')}</div><div class="value">${money(sumOf(list))}</div></div>
       <div class="card stat"><div class="label"><span class="ic">${icon('users', 'i-sm')}</span>${L('কাস্টমার', 'Customers')}</div><div class="value">${nf(list.length, 0)}</div><div class="hint">${L(`${nf(list.filter((c) => c.balance > 0).length, 0)} জনের বাকি আছে`, `${nf(list.filter((c) => c.balance > 0).length, 0)} with dues`)}</div></div>`.toString();
   };
-  const row = (c) => html`<a class="list-item" href="#/customer/${c.id}" style="padding:12px 16px;margin:0;border-radius:0"><span class="bk-badge">${bookOf(c.book_id) ? nf(bookOf(c.book_id).number, 0) : '–'}</span>${avatar(c.name, c.photo_url, 'sm round')}
+  const row = (c) => html`<a class="list-item" href="#/customer/${c.id}" style="padding:12px 16px;margin:0;border-radius:0"><span class="bk-badge">${bookOf(c.book_id) ? bkTag(bookOf(c.book_id).number) : '–'}</span>${avatar(c.name, c.photo_url, 'sm round')}
     <div class="grow"><b class="truncate" style="display:block">${c.name}</b><span class="muted xs">${c.phone || ''}${c.foreman_name ? ' · ' + L('ফোরম্যান: ', 'Foreman: ') + c.foreman_name : ''}</span></div>
     <div class="right">${c.balance > 0 ? html`<div class="due">${money(c.balance)}</div>` : c.balance < 0 ? html`<div class="clear">${L('অগ্রিম ', 'Advance ')}${money(-c.balance)}</div>` : html`<div class="muted sm">${L('বাকি নেই', 'Clear')}</div>`}</div></a>`;
-  const quickRow = (c) => html`<div class="quick-row" data-cid="${c.id}" style="padding:10px 16px"><div class="row" style="min-width:0"><span class="bk-badge">${bookOf(c.book_id) ? nf(bookOf(c.book_id).number, 0) : '–'}</span>${avatar(c.name, c.photo_url, 'xs')}<div class="grow"><b class="truncate" style="display:block">${c.name}</b><span class="xs ${c.balance > 0 ? 'due' : 'muted'}" data-bal>${L('বাকি ', 'Due ')}${money(c.balance)}</span></div></div>
-    <div class="quick-btns">${[2, 5, 10, 20].map((v) => html`<button class="btn btn-outline btn-sm" data-add="${v}">+${nf(v, 0)}</button>`)}<input class="input" inputmode="decimal" placeholder="${L('RM', 'RM')}" data-custom aria-label="${L('অন্য পরিমাণ', 'Custom amount')}"><button class="btn btn-accent btn-sm" data-addc>${L('যোগ', 'Add')}</button>${c.balance > 0 ? html`<button class="btn btn-primary btn-sm" data-pay>${L('জমা', 'Pay')}</button>` : ''}</div></div>`;
+  const quickRow = (c) => html`<div class="quick-row" data-cid="${c.id}" style="padding:10px 16px"><div class="row qr-card" style="min-width:0" role="button" tabindex="0" aria-label="${L('হিসাব এন্ট্রি', 'Open entry keypad')}"><span class="bk-badge">${bookOf(c.book_id) ? bkTag(bookOf(c.book_id).number) : '–'}</span><a class="qr-av" href="#/customer/${c.id}" aria-label="${L('প্রোফাইল', 'Profile')}">${avatar(c.name, c.photo_url, 'xs')}</a><div class="grow"><a class="qr-name truncate" href="#/customer/${c.id}" style="display:block;font-weight:700;color:inherit">${c.name}</a><span class="xs ${c.balance > 0 ? 'due' : 'muted'}" data-bal>${L('বাকি ', 'Due ')}${money(c.balance)}</span></div></div>
+    <div class="quick-btns">${[2, 5, 10, 20].map((v) => html`<button class="btn btn-outline btn-sm" data-add="${v}">+${nf(v, 0)}</button>`)}<input class="input" readonly inputmode="none" placeholder="${L('RM', 'RM')}" data-custom aria-label="${L('অন্য পরিমাণ', 'Custom amount')}">${c.balance > 0 ? html`<button class="btn btn-primary btn-sm" data-pay>${L('জমা', 'Pay')}</button>` : ''}</div></div>`;
   const drawBody = () => {
     const list = filtered();
     $$('#mode button', el).forEach((b) => b.classList.toggle('on', b.dataset.m === st.mode));
@@ -53,7 +53,7 @@ export async function render(ctx) {
     if (!customers.length) { $('#body', el).innerHTML = emptyState('users', L('এখনো কোনো কাস্টমার নেই', 'No customers yet'), L('"নতুন বুক" চেপে যোগ করুন', 'Tap “New book” to add one')).toString(); return; }
     if (!list.length) { $('#body', el).innerHTML = emptyState('search', L('কাউকে পাওয়া যায়নি', 'Nobody found')).toString(); return; }
     $('#body', el).innerHTML = (st.mode === 'quick'
-      ? html`<div class="muted sm" style="padding:12px 16px 0">${L('নামের পাশের বাটনে ট্যাপ করলেই বাকি যোগ হবে। ভুল হলে ১০ মিনিটের মধ্যে "ফেরত" চাপুন।', 'Tap a button to add credit instantly. Made a mistake? Press “Undo” within 10 minutes.')}</div><div style="padding:0 0 6px">${list.slice(0, 200).map(quickRow)}</div>`
+      ? html`<div class="muted sm" style="padding:12px 16px 0">${L('+ বাটনে বাকি যোগ হবে। কার্ড বা RM ঘরে চাপলে ক্যালকুলেটর খুলবে (বাকি / নগদ / অনলাইন)। ভুল হলে "ফেরত" চাপুন।', 'The + buttons add credit. Tap the card or RM box for the keypad (credit / cash / online). Press “Undo” if wrong.')}</div><div style="padding:0 0 6px">${list.slice(0, 200).map(quickRow)}</div>`
       : html`<div class="list">${list.slice(0, st.limit).map(row)}</div>${list.length > st.limit ? html`<div style="padding:12px;text-align:center"><button class="btn btn-outline btn-sm" id="more">${L(`আরও দেখান (${nf(list.length - st.limit, 0)}টি বাকি)`, `Show more (${nf(list.length - st.limit, 0)} left)`)}</button></div>` : ''}`).toString();
   };
   const redraw = () => { drawBooks(); drawSum(); drawBody(); };
@@ -65,26 +65,88 @@ export async function render(ctx) {
   on(el, 'click', '#more', () => { st.limit += 60; drawBody(); });
   on(el, 'click', '#mode button', (e, b) => { st.mode = b.dataset.m; drawBody(); });
 
-  // quick daily entry
-  const quickAdd = async (btn, cid, amount) => {
-    const c = customers.find((x) => x.id === cid); if (!c || amount <= 0) return;
-    await busy(btn, async () => {
-      try {
-        const id = await rpc('add_credit_charge', { p_shop: S.shop.id, p_customer: cid, p_amount: amount, p_note: null, p_date: null });
-        c.balance = r2(Number(c.balance) + amount); c.total_purchase = r2(Number(c.total_purchase) + amount);
-        const row = $(`[data-cid="${cid}"]`, el);
-        if (row) { const b = $('[data-bal]', row); b.textContent = L('বাকি ', 'Due ') + money(c.balance); b.className = 'xs due'; const inp = $('[data-custom]', row); if (inp) inp.value = ''; }
-        drawBooks(); drawSum();
-        toast(`${c.name}: +${money(amount)}`, { type: 'ok', action: { label: L('ফেরত', 'Undo'), fn: async () => {
-          try { await rpc('void_credit_entry', { p_shop: S.shop.id, p_entry: id, p_reason: null }); toast(L('ফেরত নেওয়া হয়েছে', 'Undone')); await reload(); } catch (e) { toast(e.message, { type: 'err' }); }
-        } } });
-      } catch (e) { toast(e.message, { type: 'err' }); }
-    });
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const pending = new Set();
+  const refreshRow = (c) => {
+    drawSum();
+    const row = $(`[data-cid="${c.id}"]`, el);
+    if (row) { const b = $('[data-bal]', row); if (b) { b.textContent = L('বাকি ', 'Due ') + money(c.balance); b.className = 'xs ' + (c.balance > 0 ? 'due' : 'muted'); } }
   };
-  on(el, 'click', '[data-add]', (e, b) => quickAdd(b, b.closest('[data-cid]').dataset.cid, +b.dataset.add));
-  on(el, 'click', '[data-addc]', (e, b) => { const row = b.closest('[data-cid]'); quickAdd(b, row.dataset.cid, r2(toNum($('[data-custom]', row).value))); });
-  on(el, 'keydown', '[data-custom]', (e, inp) => { if (e.key === 'Enter') { const row = inp.closest('[data-cid]'); quickAdd($('[data-addc]', row), row.dataset.cid, r2(toNum(inp.value))); } });
-  on(el, 'click', '[data-pay]', (e, b) => { const c = customers.find((x) => x.id === b.closest('[data-cid]').dataset.cid); openPayment({ customer: c, onDone: reload }); });
+  const undoToast = (c, entryId, label) => {
+    if (!UUID.test(String(entryId || ''))) return toast(L('এন্ট্রি আইডি পাওয়া যায়নি', 'Entry id missing'), { type: 'err' });
+    toast(`${c.name}: ${label}`, { type: 'ok', key: 'undo', action: { label: L('ফেরত', 'Undo'), fn: async () => {
+      try { await rpc('void_credit_entry', { p_shop: S.shop.id, p_entry: String(entryId), p_reason: null }); toast(L('ফেরত নেওয়া হয়েছে', 'Undone'), { key: 'undo' }); await reload(); } catch (e) { toast(e.message, { type: 'err' }); }
+    } } });
+  };
+  const apply = (c, method, amount) => {
+    if (method === 'credit') { c.balance = r2(Number(c.balance) + amount); c.total_purchase = r2(Number(c.total_purchase) + amount); }
+    else if (method === 'pay') { c.balance = r2(Number(c.balance) - amount); c.total_paid = r2(Number(c.total_paid) + amount); }
+    else { c.total_purchase = r2(Number(c.total_purchase) + amount); c.total_paid = r2(Number(c.total_paid) + amount); }
+  };
+  const submit = async (c, method, amount, btn) => {
+    amount = r2(amount);
+    if (!c || !(amount > 0)) { toast(L('টাকার পরিমাণ ০ এর বেশি দিন', 'Enter an amount above 0'), { type: 'err' }); return false; }
+    if (pending.has(c.id)) return false;
+    if (method === 'pay' && amount > Number(c.balance) + 0.001) { toast(L('বাকির চেয়ে বেশি জমা নেওয়া যায় না', 'Payment is more than the due'), { type: 'err' }); return false; }
+    pending.add(c.id); if (btn) btn.disabled = true;
+    try {
+      const id = method === 'pay'
+        ? await rpc('add_credit_payment', { p_shop: S.shop.id, p_customer: c.id, p_amount: amount, p_note: null, p_date: null })
+        : method === 'credit'
+          ? await rpc('add_credit_charge', { p_shop: S.shop.id, p_customer: c.id, p_amount: amount, p_note: null, p_date: null })
+          : await rpc('add_quick_entry', { p_shop: S.shop.id, p_customer: c.id, p_amount: amount, p_method: method, p_note: null, p_date: null });
+      apply(c, method, amount); refreshRow(c);
+      undoToast(c, id, (method === 'pay' ? L('জমা ', 'Paid ') : method === 'cash' ? L('নগদ ', 'Cash ') : method === 'online' ? L('অনলাইন ', 'Online ') : '+') + money(amount));
+      return true;
+    } catch (e) { toast(e.message, { type: 'err' }); return false; }
+    finally { pending.delete(c.id); if (btn) btn.disabled = false; }
+  };
+
+  const METHODS = [['credit', L('বাকি', 'Credit')], ['cash', L('নগদ', 'Cash')], ['online', L('অনলাইন / QR', 'Online / QR')]];
+  const evalExpr = (ex) => {
+    const t = ex.match(/\d*\.?\d+|\d+\.|[+-]/g) || []; let tot = 0, sign = 1, any = false;
+    for (const x of t) { if (x === '+') sign = 1; else if (x === '-') sign = -1; else { tot += sign * parseFloat(x); sign = 1; any = true; } }
+    return any && Number.isFinite(tot) ? r2(tot) : 0;
+  };
+  const openCalc = (c, first = 'credit') => {
+    let method = first, ex = '';
+    const keys = ['7', '8', '9', 'bs', '4', '5', '6', '+', '1', '2', '3', '-', 'C', '0', '.', '='];
+    const m = openModal({ title: L('এন্ট্রি', 'Entry'),
+      body: html`<div class="calc"><div class="row calc-who">${avatar(c.name, c.photo_url, 'sm round')}<div class="grow"><b class="truncate" style="display:block">${c.name}</b><span class="muted xs">${bookOf(c.book_id) ? bkTag(bookOf(c.book_id).number) : ''} · ${L('বাকি ', 'Due ')}<span id="cdue">${money(c.balance)}</span></span></div></div>
+        <div class="calc-m">${METHODS.map(([k, v]) => html`<button type="button" class="m-${k}" data-m="${k}">${v}</button>`)}</div>
+        ${c.balance > 0 ? html`<button type="button" class="calc-pay" data-m="pay">${icon('wallet', 'i-sm')} ${L('টাকা জমা (পুরোনো বাকি শোধ)', 'Payment (settle old dues)')}</button>` : ''}
+        <div class="calc-screen"><div class="calc-ex" id="cex">0</div><div class="calc-val" id="cval">${money(0)}</div></div>
+        <div class="calc-keys">${keys.map((k) => html`<button type="button" data-k="${k}">${k === 'bs' ? '⌫' : k === '-' ? '−' : k}</button>`)}</div></div>`,
+      footer: html`<button class="btn btn-ghost" data-close>${L('বন্ধ', 'Close')}</button><button class="btn calc-save m-credit" id="csave">${L('সংরক্ষণ', 'Save')}</button>` });
+    const box = m.el, cex = $('#cex', box), cval = $('#cval', box), save = $('#csave', box);
+    const label = () => ({ credit: L('বাকি যোগ করুন', 'Add credit'), cash: L('নগদ সংরক্ষণ', 'Save cash'), online: L('অনলাইন সংরক্ষণ', 'Save online'), pay: L('জমা নিন', 'Take payment') })[method];
+    const draw = () => {
+      const v = evalExpr(ex);
+      cex.textContent = ex ? ex.replace(/-/g, '−') : '0'; cval.textContent = money(v);
+      save.className = 'btn calc-save m-' + method; save.textContent = label() + (v > 0 ? ' · ' + money(v) : ''); save.disabled = !(v > 0) || pending.has(c.id);
+      box.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === method));
+    };
+    box.addEventListener('click', async (e) => {
+      const mb = e.target.closest('[data-m]'); if (mb) { method = mb.dataset.m; draw(); return; }
+      const kb = e.target.closest('[data-k]'); if (!kb) return;
+      const k = kb.dataset.k;
+      if (k === 'C') ex = '';
+      else if (k === 'bs') ex = ex.slice(0, -1);
+      else if (k === '=') { const v = evalExpr(ex); ex = v ? String(v) : ''; }
+      else if (k === '+' || k === '-') { if (ex && !/[+-]$/.test(ex)) ex += k; else if (!ex && k === '-') ex = ''; }
+      else if (k === '.') { const last = ex.split(/[+-]/).pop(); if (!last.includes('.')) ex += last === '' ? '0.' : '.'; }
+      else { const last = ex.split(/[+-]/).pop(); if (last === '0') ex = ex.slice(0, -1) + k; else if (ex.length < 14 && !/\.\d{2}$/.test(last)) ex += k; }
+      draw();
+    });
+    save.onclick = async () => { const ok = await submit(c, method, evalExpr(ex), save); if (ok) m.close(); else draw(); };
+    draw();
+  };
+  const cust = (el2) => customers.find((x) => x.id === el2.closest('[data-cid]').dataset.cid);
+  on(el, 'click', '[data-add]', (e, b) => submit(cust(b), 'credit', +b.dataset.add, b));
+  on(el, 'click', '[data-custom]', (e, b) => openCalc(cust(b)));
+  on(el, 'click', '[data-pay]', (e, b) => { const c = cust(b); if (c) openCalc(c, 'pay'); });
+  on(el, 'click', '.qr-card', (e, b) => { if (e.target.closest('a')) return; const c = cust(b); if (c) openCalc(c); });
+  on(el, 'keydown', '.qr-card', (e, b) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const c = cust(b); if (c) openCalc(c); } });
 
   const nb = $('#nbook', el);
   if (nb) nb.onclick = () => openCustomerForm({ onSaved: reload });

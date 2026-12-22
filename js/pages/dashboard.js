@@ -1,7 +1,7 @@
 import { S, L, can, ROLE_LABEL } from '../state.js';
 import { html, raw, icon, money, nf, fdate, qtyf, unitName, avatar, bookNo, on, $, emptyState } from '../ui.js';
 import { rpc } from '../api.js';
-import { barChart } from '../charts.js';
+import { barChart, donut } from '../charts.js';
 
 const stat = (ic, tone, label, value, hint = '') => html`<div class="card stat"><div class="label"><span class="ic ${tone}">${icon(ic, 'i-sm')}</span>${label}</div><div class="value">${value}</div>${hint ? html`<div class="hint">${hint}</div>` : ''}</div>`;
 
@@ -10,7 +10,9 @@ export async function render(ctx) {
   const st = await rpc('dashboard_stats', { p_shop: S.shop.id });
   if (!ctx.alive()) return;
   const priv = can('seeCost');
-  const t = st.t, m = st.m;
+  const dflt = { sales: 0, bills: 0, cash_sales: 0, credit_sales: 0, online_sales: 0, collections: 0, expenses: 0, purchases: 0, cogs: 0 };
+  const t = { ...dflt, ...(st.t || {}) }, m = { ...dflt, ...(st.m || {}) };
+  st.top_due = st.top_due || []; st.low_stock = st.low_stock || [];
   const profitT = priv ? t.sales - t.cogs - t.expenses : null;
   const profitM = priv ? m.sales - m.cogs - m.expenses : null;
   const s = S.shop;
@@ -31,7 +33,7 @@ export async function render(ctx) {
     </div>
 
     <div class="stats">
-      ${stat('cart', '', L('আজকের মোট বিক্রি', "Today's sales"), money(t.sales), L(`${nf(t.bills, 0)}টি বিল · নগদ ${money(t.cash_sales)}`, `${nf(t.bills, 0)} bills · cash ${money(t.cash_sales)}`))}
+      ${stat('cart', '', L('আজকের মোট বিক্রি', "Today's sales"), money(t.sales), L(`নগদ ${money(t.cash_sales)} · অনলাইন ${money(t.online_sales)}`, `cash ${money(t.cash_sales)} · online ${money(t.online_sales)}`))}
       ${stat('wallet', '', L('আজ আদায় (বাকি জমা)', 'Collected today'), money(t.collections), L('পুরোনো বাকির জমা', 'Credit payments received'))}
       ${priv ? stat('truck', 'warn', L('আজকের কেনাকাটা', "Today's purchase"), money(t.purchases)) : ''}
       ${stat('trend', 'warn', L('আজকের খরচ', "Today's expenses"), money(t.expenses), L('এই মাসে ', 'This month ') + money(m.expenses))}
@@ -41,6 +43,10 @@ export async function render(ctx) {
       ${priv ? stat('trend', profitT >= 0 ? '' : 'bad', L('আনুমানিক লাভ (আজ)', 'Est. profit (today)'), money(profitT), L('এই মাসে ', 'This month ') + money(profitM)) : ''}
       ${stat('alert', st.low_stock_count ? 'bad' : '', L('স্টক কমে গেছে', 'Low stock'), nf(st.low_stock_count, 0), st.low_stock_count ? L('পণ্য কিনতে হবে', 'items need restocking') : L('সব ঠিক আছে', 'All good'))}
     </div>
+
+    <section class="card"><div class="card-head"><h2>${L('বিক্রির ধরন', 'Sales by method')}</h2>
+      <div class="seg" id="dseg"><button data-r="t" class="on">${L('আজ', 'Today')}</button><button data-r="m">${L('এই মাস', 'This month')}</button></div></div>
+      <div id="dn"></div><div class="dn-sum" id="dsum"></div></section>
 
     <div class="grid split">
       <section class="card"><div class="card-head"><h2>${L('বিক্রির চার্ট', 'Sales chart')}</h2>
@@ -65,6 +71,14 @@ export async function render(ctx) {
     });
   };
   draw();
+  let rng = 't';
+  const drawDn = () => {
+    const p = rng === 't' ? t : m; const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+    donut($('#dn', el), [{ label: L('নগদ', 'Cash'), value: n(p.cash_sales), color: 'var(--ok)' }, { label: L('বাকি', 'Credit'), value: n(p.credit_sales), color: 'var(--accent)' }, { label: L('অনলাইন ব্যাংকিং', 'Online Banking'), value: n(p.online_sales), color: 'var(--online)' }], money, (v) => nf(v, 0), L('মোট বিক্রি', 'Total sales'));
+    $('#dsum', el).textContent = `${L('নগদ', 'Cash')} ${money(n(p.cash_sales))} + ${L('বাকি', 'Credit')} ${money(n(p.credit_sales))} + ${L('অনলাইন', 'Online')} ${money(n(p.online_sales))} = ${L('মোট বিক্রি', 'Total sales')} ${money(n(p.cash_sales) + n(p.credit_sales) + n(p.online_sales))}`;
+  };
+  drawDn();
+  on(el, 'click', '#dseg button', (e, b) => { rng = b.dataset.r; el.querySelectorAll('#dseg button').forEach((x) => x.classList.toggle('on', x === b)); drawDn(); });
   on(el, 'click', '#seg button', (e, b) => { mode = b.dataset.m; el.querySelectorAll('#seg button').forEach((x) => x.classList.toggle('on', x === b)); draw(); });
   let w = window.innerWidth;
   const onResize = () => { if (Math.abs(window.innerWidth - w) > 40) { w = window.innerWidth; draw(); } };

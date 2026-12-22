@@ -16,8 +16,9 @@ export async function render(ctx) {
   if (!c) { el.innerHTML = html`<div class="card">${emptyState('users', L('কাস্টমার পাওয়া যায়নি', 'Customer not found'))}</div>`.toString(); return; }
   ctx.title(c.name);
   const book = books.find((b) => b.id === c.book_id);
+  const billCount = sales.filter((x) => x.status === 'active').length + entries.filter((e) => e.status === 'active' && !e.sale_id && e.kind !== 'payment').length;
   let run_ = 0;
-  const ledger = entries.map((e) => { if (e.status === 'active') run_ += (e.kind === 'charge' ? 1 : -1) * Number(e.amount); return { ...e, bal: run_ }; });
+  const ledger = entries.map((e) => { if (e.status === 'active') run_ += (e.kind === 'charge' ? 1 : e.kind === 'payment' ? -1 : 0) * Number(e.amount); return { ...e, bal: run_ }; });
   const portalUrl = () => new URL('portal.html', location.href).href.split('#')[0] + '?t=' + c.portal_token;
   const sh = S.shop;
 
@@ -32,7 +33,7 @@ export async function render(ctx) {
       <div class="card stat"><div class="label">${L('বর্তমান বাকি', 'Current due')}</div><div class="value ${c.balance > 0 ? 'due' : 'clear'}">${money(c.balance)}</div></div>
       <div class="card stat"><div class="label">${L('মোট কেনাকাটা', 'Total purchases')}</div><div class="value">${money(c.total_purchase)}</div></div>
       <div class="card stat"><div class="label">${L('মোট পরিশোধ', 'Total paid')}</div><div class="value">${money(c.total_paid)}</div></div>
-      <div class="card stat"><div class="label">${L('মোট বিল', 'Bills')}</div><div class="value">${nf(sales.filter((s) => s.status === 'active').length, 0)}</div></div></div>
+      <div class="card stat"><div class="label">${L('মোট বিল', 'Bills')}</div><div class="value">${nf(billCount, 0)}</div><div class="hint">${L('বিল + দৈনিক এন্ট্রি', 'bills + daily entries')}</div></div></div>
 
     ${can('customerEdit') ? html`<div class="card no-print"><div class="card-head"><h2>${icon('link', 'i-sm')} ${L('কাস্টমারের ব্যক্তিগত লিংক', 'Customer’s private link')}</h2></div>
       <p class="muted sm" style="margin-bottom:10px">${L('এই লিংকে কাস্টমার শুধু নিজের বাকি, বিল ও জমার ইতিহাস দেখতে পারবেন। কিছু বদলাতে পারবেন না।', 'With this link the customer can only view their own due, bills and payments. They cannot change anything.')}</p>
@@ -45,7 +46,7 @@ export async function render(ctx) {
       <div class="card-head" style="padding:16px 16px 0"><h2>${L('লেনদেনের ইতিহাস', 'Transaction history')}</h2><button class="btn btn-ghost btn-sm no-print" id="csv">${icon('download', 'i-sm')} CSV</button></div>
       ${ledger.length ? html`<div class="tbl-wrap"><table class="tbl stackable"><thead><tr><th>${L('তারিখ', 'Date')}</th><th>${L('বিবরণ', 'Details')}</th><th class="r">${L('বাকি', 'Charge')}</th><th class="r">${L('জমা', 'Paid')}</th><th class="r">${L('ব্যালেন্স', 'Balance')}</th><th class="no-print"></th></tr></thead><tbody>
         ${[...ledger].reverse().map((e) => html`<tr class="${e.status === 'void' ? 'void' : ''}"><td data-l="" class="sm nowrap">${fdate(e.entry_date)}</td>
-          <td data-l="">${e.sales ? html`<a href="#/bills/${e.sale_id}" class="bold">${e.sales.invoice_no}</a>` : e.kind === 'charge' ? L('বাকি', 'Credit') : L('জমা', 'Payment')}${e.note && !e.sales ? html` <span class="muted sm">· ${e.note}</span>` : ''}${e.status === 'void' ? html` <span class="badge bad">${L('বাতিল', 'Void')}</span><span class="muted xs"> ${e.void_reason || ''}</span>` : ''}</td>
+          <td data-l="">${e.sales ? html`<a href="#/bills/${e.sale_id}" class="bold">${e.sales.invoice_no}</a>` : e.kind === 'charge' ? L('বাকি', 'Credit') : e.kind === 'cash' ? html`<span class="badge ok">${L('নগদ', 'Cash')}</span> ${money(e.amount)}` : e.kind === 'online_qr' ? html`<span class="badge">${L('অনলাইন / QR', 'Online / QR')}</span> ${money(e.amount)}` : L('জমা', 'Payment')}${e.note && !e.sales ? html` <span class="muted sm">· ${e.note}</span>` : ''}${e.status === 'void' ? html` <span class="badge bad">${L('বাতিল', 'Void')}</span><span class="muted xs"> ${e.void_reason || ''}</span>` : ''}</td>
           <td class="r num ${e.kind === 'charge' ? 'due' : ''}" data-l="${L('বাকি', 'Charge')}">${e.kind === 'charge' ? money(e.amount) : ''}</td>
           <td class="r num ${e.kind === 'payment' ? 'clear' : ''}" data-l="${L('জমা', 'Paid')}">${e.kind === 'payment' ? money(e.amount) : ''}</td>
           <td class="r num ledger-bal" data-l="${L('ব্যালেন্স', 'Bal')}">${e.status === 'active' ? money(e.bal) : ''}</td>
@@ -77,7 +78,7 @@ export async function render(ctx) {
   on(el, 'click', '[data-void]', async (e, b) => {
     const entry = entries.find((x) => x.id === b.dataset.void);
     const mine = entry.created_by === S.user.id && Date.now() - new Date(entry.created_at).getTime() < 600000;
-    const r = await confirmBox({ title: L('এই এন্ট্রি বাতিল করবেন?', 'Cancel this entry?'), message: `${entry.kind === 'charge' ? L('বাকি', 'Credit') : L('জমা', 'Payment')} ${money(entry.amount)} — ${L('কাস্টমারের বাকি আবার ঠিক হয়ে যাবে। অডিট রেকর্ডে থাকবে।', 'The customer’s due is corrected. This is kept in the audit history.')}`, danger: true, reason: can('void') && !mine, confirmText: L('বাতিল করুন', 'Cancel entry') });
+    const r = await confirmBox({ title: L('এই এন্ট্রি বাতিল করবেন?', 'Cancel this entry?'), message: `${entry.kind === 'charge' ? L('বাকি', 'Credit') : entry.kind === 'cash' ? L('নগদ', 'Cash') : entry.kind === 'online_qr' ? L('অনলাইন', 'Online') : L('জমা', 'Payment')} ${money(entry.amount)} — ${L('কাস্টমারের বাকি আবার ঠিক হয়ে যাবে। অডিট রেকর্ডে থাকবে।', 'The customer’s due is corrected. This is kept in the audit history.')}`, danger: true, reason: can('void') && !mine, confirmText: L('বাতিল করুন', 'Cancel entry') });
     if (!r.ok) return;
     try { await rpc('void_credit_entry', { p_shop: S.shop.id, p_entry: entry.id, p_reason: r.reason || null }); toast(L('এন্ট্রি বাতিল হয়েছে', 'Entry cancelled'), { type: 'ok' }); reload(); } catch (err) { toast(err.message, { type: 'err' }); }
   });
