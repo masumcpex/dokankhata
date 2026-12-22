@@ -89,6 +89,7 @@ export const ftime = (s) => s ? dFmt({ hour: 'numeric', minute: '2-digit', timeZ
 export const todayStr = () => new Date().toLocaleDateString('en-CA', { timeZone: S.shop?.timezone || 'Asia/Kuala_Lumpur' });
 export const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const monthStart = (iso) => iso.slice(0, 8) + '01';
+export const bkTag = (n) => { const k = Number(n) || 0; const t = (k < 10 ? '0' : '') + nf(k, 0); return S.lang === 'bn' ? 'বুক ' + (k < 10 ? '০' : '') + nf(k, 0) : '#' + t; };
 export const bookNo = (n) => (S.lang === 'bn' ? 'বুক ' : 'Book ') + (n < 10 ? (S.lang === 'bn' ? '০' : '0') : '') + nf(n, 0);
 
 export const UNITS = [
@@ -118,7 +119,9 @@ export async function busy(btn, fn) {
 export function toast(msg, opts = {}) {
   let box = $('.toasts');
   if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); document.body.appendChild(box); }
+  if (opts.key) box.querySelectorAll('[data-key="' + opts.key + '"]').forEach((x) => x.remove());
   const el = document.createElement('div');
+  if (opts.key) el.dataset.key = opts.key;
   el.className = 'toast ' + (opts.type || '');
   const span = document.createElement('span'); span.textContent = msg; el.appendChild(span);
   if (opts.action) {

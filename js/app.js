@@ -312,7 +312,8 @@ export async function route() {
   if (cleanup) { try { cleanup(); } catch (e) { /* ignore */ } cleanup = null; }
   curPage = page === 'customer' ? 'credit' : page;
   $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === curPage));
-  const el = $('#page'); if (!el) return;
+  const old = $('#page'); if (!old) return;
+  const el = old.cloneNode(false); old.replaceWith(el);
   window.scrollTo(0, 0);
   if (page !== 'admin' && !S.shop) { el.innerHTML = emptyState('store', L('কোনো দোকান নেই', 'No shop yet')).toString(); return; }
   if ((GUARD[page] && !can(GUARD[page])) || (page === 'admin' && !S.isAdmin)) {

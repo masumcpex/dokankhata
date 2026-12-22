@@ -28,3 +28,15 @@ export function barChart(el, data, { label, value, tip }) {
   show(n - 1);
   el.querySelectorAll('rect[data-i]').forEach((r) => { const i = +r.dataset.i; r.addEventListener('mouseenter', () => show(i)); r.addEventListener('click', () => show(i)); r.addEventListener('touchstart', () => show(i), { passive: true }); });
 }
+
+export function donut(el, parts, fmtMoney, nfPct, centerLabel) {
+  const vals = parts.map((x) => { const v = Number(x.value); return Number.isFinite(v) && v > 0 ? v : 0; });
+  const total = vals.reduce((a, b) => a + b, 0);
+  const R = 70, C = 2 * Math.PI * R;
+  let off = 0, arcs = '';
+  if (total > 0) vals.forEach((v, i) => { if (v <= 0) return; const len = (v / total) * C; arcs += `<circle class="dn-arc" cx="90" cy="90" r="${R}" fill="none" stroke="${parts[i].color}" stroke-width="22" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 90 90)"/>`; off += len; });
+  const pc = (v) => (total > 0 ? Math.round((v / total) * 100) : 0);
+  el.innerHTML = `<div class="dn"><svg viewBox="0 0 180 180" class="dn-svg" role="img"><circle cx="90" cy="90" r="${R}" fill="none" class="dn-bg" stroke-width="22"/>${arcs}
+    <text x="90" y="82" text-anchor="middle" class="dn-l">${centerLabel}</text><text x="90" y="106" text-anchor="middle" class="dn-t">${fmtMoney(total)}</text></svg>
+    <div class="dn-legend">${parts.map((x, i) => `<div class="dn-row"><span class="dn-dot" style="background:${x.color}"></span><span class="dn-name">${x.label}</span><b>${fmtMoney(vals[i])}</b><span class="dn-pc">${nfPct(pc(vals[i]))}%</span></div>`).join('')}</div></div>`;
+}
