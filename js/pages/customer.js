@@ -60,8 +60,14 @@ export async function render(ctx) {
   if (q('#pay')) q('#pay').onclick = () => openPayment({ customer: c, onDone: reload });
   q('#print').onclick = () => window.print();
   if (q('#del')) q('#del').onclick = async () => {
-    if (Math.abs(Number(c.balance)) > 0.004) return toast(L('এই কাস্টমারের হিসাব মেটেনি। আগে বাকি/জমা শূন্য করুন, তারপর মুছুন।', 'This customer still has a balance. Settle it to zero first, then delete.'), { type: 'err', ms: 5000 });
-    const r = await confirmBox({ title: L(`“${c.name}” কে মুছবেন?`, `Delete “${c.name}”?`), message: L('কাস্টমার তালিকা থেকে সরে যাবে। পুরনো হিসাব ও বিল অডিট রেকর্ডে থেকে যাবে।', 'The customer will be removed from the lists. Past entries and bills stay in the audit history.'), danger: true, confirmText: L('হ্যাঁ, মুছুন', 'Yes, delete') });
+    const bal = Number(c.balance);
+    const owes = Math.abs(bal) > 0.004;
+    const warn = owes
+      ? (bal > 0
+        ? L(`সতর্কতা: এই কাস্টমারের ${money(bal)} বাকি আছে। মুছলে এই টাকা মোট বাকির হিসাব থেকে বাদ যাবে। আগে আদায় করে নেওয়াই ভালো।`, `Warning: this customer still owes ${money(bal)}. Deleting removes it from the total due. It is better to collect it first.`)
+        : L(`সতর্কতা: এই কাস্টমারের ${money(-bal)} অগ্রিম জমা আছে। মুছলে সেটা হিসাব থেকে বাদ যাবে।`, `Warning: this customer has ${money(-bal)} paid in advance. Deleting removes it from the books.`))
+      : '';
+    const r = await confirmBox({ title: L(`“${c.name}” কে মুছবেন?`, `Delete “${c.name}”?`), message: (warn ? warn + ' ' : '') + L('কাস্টমার তালিকা থেকে সরে যাবে এবং বুক নম্বরটি খালি হবে। পুরনো বিল ও এন্ট্রি অডিট রেকর্ডে থেকে যাবে।', 'The customer disappears from the lists and the book number becomes free. Past bills and entries stay in the audit history.'), danger: true, confirmText: owes ? L('বুঝেছি, তবুও মুছুন', 'I understand, delete anyway') : L('হ্যাঁ, মুছুন', 'Yes, delete') });
     if (!r.ok) return;
     try { await run(S.sb.from('customers').update({ active: false }).eq('id', c.id)); toast(L('কাস্টমার মোছা হয়েছে', 'Customer deleted'), { type: 'ok' }); ctx.go('credit'); } catch (err) { toast(err.message, { type: 'err' }); }
   };
