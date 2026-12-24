@@ -31,6 +31,7 @@ async function start(user) {
     S.isAdmin = a.data === true;
   } catch (e) { toast(explain(e), { type: 'err' }); }
   if (!S.shops.length && !S.isAdmin) {
+    try { const ca = (await S.sb.rpc('cust_my_accounts')).data; if (ca && ca.length) return renderCustomerHome(ca); } catch (e) { /* */ }
     let acc = null; try { acc = (await S.sb.rpc('my_access')).data; } catch (e) { /* */ }
     return acc && acc.can_create ? renderOnboarding(true) : renderGate();
   }
@@ -113,7 +114,7 @@ function renderAuth(mode = 'in') {
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
     const email = $('#em').value.trim(), password = $('#pw').value;
-    if (!email || password.length < 6) return err(L('ইমেইল ও কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন', 'Enter an email and a password of 6+ characters'));
+    if (!email || password.length < 6) return err(L('ইমেইল ও কমপক্ষে 6 অক্ষরের পাসওয়ার্ড দিন', 'Enter an email and a password of 6+ characters'));
     await busy($('#f button[type=submit]'), async () => {
       if (up) {
         const full_name = $('#nm').value.trim();
@@ -143,8 +144,21 @@ function renderNewPassword() {
 
 // first shop (or another shop) creation
 // ---------------------------------------------------- access-code screen ----
-function renderGate() {
-  authShell(html`<div><h1>${L('গোপন কোড দিন', 'Enter your access code')}</h1>
+async function renderCustomerHome(accts, cur) {
+  const id = cur || accts[0].customer_id;
+  const root = document.getElementById('app'); root.innerHTML = loadingBox().toString();
+  try {
+    const d = await rpc('cust_portal', { p_customer: id });
+    const { drawPortal } = await import('./portal.js');
+    drawPortal(root, d, { accounts: accts, current: id, onSwitch: (v) => renderCustomerHome(accts, v), signOut: () => S.sb.auth.signOut() });
+  } catch (e) { root.innerHTML = html`<div class="center-screen"><div class="card stack center" style="max-width:420px"><p>${e.message}</p><button class="btn btn-outline" id="so2">${L('লগআউট', 'Sign out')}</button></div></div>`.toString(); $('#so2').onclick = () => S.sb.auth.signOut(); }
+}
+
+function renderGate(mode = 'shop') {
+  const cust = mode === 'cust';
+  authShell(html`<div><div class="seg" style="width:100%;margin-bottom:12px"><button type="button" class="${cust ? '' : 'on'}" id="m-shop" style="flex:1">${L('দোকান খুলতে', 'Open a shop')}</button><button type="button" class="${cust ? 'on' : ''}" id="m-cust" style="flex:1">${L('কাস্টমার হিসাব', 'Customer account')}</button></div>
+    <h1>${cust ? L('কাস্টমার কোড দিন', 'Enter your customer code') : L('গোপন কোড দিন', 'Enter your access code')}</h1>
+    ${cust ? html`<p class="muted" style="margin-top:4px">${L('দোকানদারের দেওয়া কোড দিন। কোড ২৪ ঘণ্টা চলে এবং একবারই ব্যবহার করা যায়। এরপর শুধু Google দিয়ে ঢুকলেই নিজের হিসাব দেখবেন।', 'Enter the code from the shop. It works for 24 hours, once. Afterwards just sign in with Google to see your account.')}</p>` : ''}
     <p class="muted" style="margin-top:4px">${L('দোকান খুলতে অ্যাডমিনের দেওয়া কোড লাগবে। একবার কোড দিলে এই ইমেইলে আর লাগবে না।', 'You need the code given by the admin to open a shop. Once used, this email never needs it again.')}</p></div>
     <div class="info-box">${S.user?.email || ''}</div>
     <form id="f" class="stack" style="gap:14px" novalidate>
@@ -155,7 +169,8 @@ function renderGate() {
     <p class="muted sm">${L('কোড না থাকলে যিনি আপনাকে সাইটের লিংক দিয়েছেন তার সাথে যোগাযোগ করুন। কর্মচারী হলে দোকানের মালিক আপনাকে ইনভাইট করলেই হবে, কোড লাগবে না।', 'No code? Ask the person who gave you this site. Staff only need an invite from the shop owner, no code.')}</p>
     <div class="row between"><button class="btn btn-ghost btn-sm" id="lg">${icon('globe', 'i-sm')} ${S.lang === 'bn' ? 'English' : 'বাংলা'}</button><button class="btn btn-ghost btn-sm" id="so-out">${icon('logout', 'i-sm')} ${L('লগআউট', 'Sign out')}</button></div>`);
   const err = (m) => { const e = $('#err'); e.textContent = m; e.classList.remove('hidden'); };
-  $('#lg').onclick = () => { setLang(S.lang === 'bn' ? 'en' : 'bn'); renderGate(); };
+  $('#lg').onclick = () => { setLang(S.lang === 'bn' ? 'en' : 'bn'); renderGate(mode); };
+  $('#m-shop').onclick = () => renderGate('shop'); $('#m-cust').onclick = () => renderGate('cust');
   $('#so-out').onclick = () => S.sb.auth.signOut();
   $('#f').onsubmit = (e) => {
     e.preventDefault();
@@ -163,6 +178,11 @@ function renderGate() {
     if (code.replace(/[^A-Za-z0-9]/g, '').length < 8) return err(L('পুরো কোডটি লিখুন', 'Enter the full code'));
     busy($('#go'), async () => {
       try {
+        if (cust) {
+          const rc = await rpc('cust_redeem', { p_code: code });
+          if (rc === 'ok') return start(S.user);
+          return err(rc === 'taken' ? L('এই বুক আগেই অন্য Gmail-এর সাথে যুক্ত। দোকানদারকে জানান।', 'This book is already linked to another Gmail. Tell the shop.') : rc === 'locked' ? L('অনেকবার ভুল হয়েছে। ১৫ মিনিট পরে আবার চেষ্টা করুন।', 'Too many wrong tries. Try again in 15 minutes.') : L('কোডটি সঠিক নয়, মেয়াদ শেষ বা আগেই ব্যবহার হয়েছে', 'This code is not valid, has expired, or was already used'));
+        }
         const r = await rpc('redeem_access_code', { p_code: code });
         if (r !== 'ok') return err(L('কোডটি সঠিক নয়, মেয়াদ শেষ বা আগেই ব্যবহার হয়েছে', 'This code is not valid, has expired, or was already used'));
         renderOnboarding(true);
@@ -333,7 +353,7 @@ export async function route() {
 }
 function setTitle(t) { const p = $('#ptitle'); if (p) p.textContent = t || ''; document.title = (t ? t + ' · ' : '') + (S.shop ? S.shop.name : CONFIG.APP_NAME); }
 
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => { document.querySelectorAll('body > .overlay').forEach((o) => o.remove()); route(); });
 boot();
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

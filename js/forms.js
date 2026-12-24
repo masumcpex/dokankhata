@@ -128,3 +128,16 @@ function entryDialog({ kind, customer, onDone }) {
 }
 export const openPayment = (o) => entryDialog({ ...o, kind: 'payment' });
 export const openCharge = (o) => entryDialog({ ...o, kind: 'charge' });
+
+export async function custCodeDialog(c, then) {
+  let r;
+  try { r = await rpc('cust_create_code', { p_shop: S.shop.id, p_customer: c.id }); } catch (e) { return toast(e.message, { type: 'err' }); }
+  const url = location.origin + location.pathname.replace(/[^/]*$/, '');
+  const msg = L(`${S.shop.name}: আপনার হিসাব দেখতে ${url} খুলে Google দিয়ে ঢুকুন, তারপর "কাস্টমার হিসাব" ট্যাবে এই কোড দিন: ${r.code} (২৪ ঘণ্টা, একবার)`, `${S.shop.name}: open ${url}, sign in with Google, choose "Customer account" and enter this code: ${r.code} (24 hours, one use)`).replace(/[২৪]/g, (d) => ({ '২': '2', '৪': '4' })[d]);
+  const m = openModal({ title: L('কাস্টমার Google কোড', 'Customer Google code'), body: html`<p class="muted sm">${L('এই কোড শুধু এখন একবার দেখা যায়। ২৪ ঘণ্টা চলবে, একবারই ব্যবহার করা যাবে। কাস্টমার নিজের Gmail দিয়ে ঢুকবে।', 'This code is shown only now. Valid for 24 hours, one use. The customer signs in with their own Gmail.')}</p>
+    <div class="info-box" style="font-size:1.6rem;letter-spacing:.12em;text-align:center;font-weight:700;margin:12px 0">${r.code}</div>`,
+    footer: html`<button class="btn btn-outline" id="cc1">${L('কপি', 'Copy')}</button><button class="btn btn-primary" id="cc2">WhatsApp</button>` });
+  $('#cc1', m.el).onclick = async () => { try { await navigator.clipboard.writeText(msg); toast(L('কপি হয়েছে', 'Copied'), { type: 'ok' }); } catch (e) { toast(r.code); } };
+  $('#cc2', m.el).onclick = () => window.open(`https://wa.me/${(c.phone || '').replace(/\D/g, '').replace(/^0/, '60')}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+  if (then) then();
+}

@@ -77,20 +77,20 @@ export const toNum = (s) => {
   return Number.isFinite(n) ? n : 0;
 };
 export const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const locale = () => (S.lang === 'bn' ? 'bn-BD' : 'en-IN');
+const locale = () => (S.lang === 'bn' ? 'bn-BD-u-nu-latn' : 'en-IN');
 export const nf = (n, max = 2) => new Intl.NumberFormat(locale(), { maximumFractionDigits: max, minimumFractionDigits: 0 }).format(Number(n) || 0);
 export const CURRENCY = 'RM';
 export const money = (n) => CURRENCY + ' ' + nf(n, 2);
 export const qtyf = (n) => nf(n, 3);
-const dFmt = (opts) => new Intl.DateTimeFormat(S.lang === 'bn' ? 'bn-BD' : 'en-GB', opts);
+const dFmt = (opts) => new Intl.DateTimeFormat(S.lang === 'bn' ? 'bn-BD-u-nu-latn' : 'en-GB', opts);
 export const fdate = (s) => { if (!s) return ''; const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(s + 'T12:00:00Z') : new Date(s); return dFmt({ day: 'numeric', month: 'short', year: 'numeric', timeZone: /^\d{4}-\d{2}-\d{2}$/.test(s) ? 'UTC' : S.shop?.timezone || 'Asia/Kuala_Lumpur' }).format(d); };
 export const fdatetime = (s) => s ? dFmt({ day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: S.shop?.timezone || 'Asia/Kuala_Lumpur' }).format(new Date(s)) : '';
 export const ftime = (s) => s ? dFmt({ hour: 'numeric', minute: '2-digit', timeZone: S.shop?.timezone || 'Asia/Kuala_Lumpur' }).format(new Date(s)) : '';
 export const todayStr = () => new Date().toLocaleDateString('en-CA', { timeZone: S.shop?.timezone || 'Asia/Kuala_Lumpur' });
 export const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const monthStart = (iso) => iso.slice(0, 8) + '01';
-export const bkTag = (n) => { const k = Number(n) || 0; const t = (k < 10 ? '0' : '') + nf(k, 0); return S.lang === 'bn' ? 'বুক ' + (k < 10 ? '০' : '') + nf(k, 0) : '#' + t; };
-export const bookNo = (n) => (S.lang === 'bn' ? 'বুক ' : 'Book ') + (n < 10 ? (S.lang === 'bn' ? '০' : '0') : '') + nf(n, 0);
+export const bkTag = (n) => { const k = Number(n) || 0; const t = (k < 10 ? '0' : '') + nf(k, 0); return S.lang === 'bn' ? 'বুক ' + (k < 10 ? '0' : '') + nf(k, 0) : '#' + t; };
+export const bookNo = (n) => (S.lang === 'bn' ? 'বুক ' : 'Book ') + (n < 10 ? (S.lang === 'bn' ? '0' : '0') : '') + nf(n, 0);
 
 export const UNITS = [
   ['piece', 'পিস', 'Piece'], ['kg', 'কেজি', 'KG'], ['gram', 'গ্রাম', 'Gram'], ['liter', 'লিটার', 'Liter'],
@@ -201,13 +201,40 @@ export const loadingBox = () => html`<div class="loading"><div class="spinner" r
 
 // ---------- barcode scan: coming soon ----------
 export const scanButton = () => html`<button type="button" class="scan-btn" data-scan aria-label="${L('বারকোড স্ক্যান', 'Scan barcode')}" title="${L('বারকোড স্ক্যান', 'Scan barcode')}">${icon('barcode')}</button>`;
-export const bindScan = (root) => root.querySelectorAll('[data-scan]').forEach((b) => b.addEventListener('click', () => {
-  openModal({
+export function scanBarcode(onCode) {
+  let stream = null, stopped = false, last = '';
+  const stop = () => { stopped = true; if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; };
+  const m = openModal({
     title: L('বারকোড স্ক্যান', 'Barcode scan'),
-    body: html`<div class="soon"><span class="soon-ic">${icon('barcode')}</span><b>${L('শীঘ্রই আসছে', 'Coming soon')}</b><p>${L('বারকোড স্ক্যানের জন্য ডাটাবেসে কাজ চলছে। খুব শীঘ্রই সবার জন্য চালু হবে।', 'We are working on the database for barcode scanning. It will be available to everyone very soon.')}</p></div>`,
-    footer: html`<button class="btn btn-primary" data-close>${L('ঠিক আছে', 'OK')}</button>`,
+    body: html`<div class="scan-box"><video id="sv" playsinline muted autoplay></video><div class="scan-line"></div></div><p class="muted sm" id="smsg" style="margin:8px 0">${L('ক্যামেরা চালু হচ্ছে…', 'Starting camera…')}</p>
+      <div class="row"><input class="input grow" id="sman" inputmode="numeric" placeholder="${L('অথবা কোড টাইপ করুন', 'Or type the code')}" autocomplete="off"><button class="btn btn-primary" id="sok" type="button">OK</button></div>`,
+    footer: html`<button class="btn btn-ghost" data-close>${L('বন্ধ', 'Close')}</button>`,
+    onClose: stop,
   });
-}));
+  const done = (code) => { const c = String(code || '').trim(); if (!c || c === last) return; last = c; stop(); m.close(); onCode(c); };
+  const man = m.el.querySelector('#sman');
+  m.el.querySelector('#sok').onclick = () => done(man.value);
+  man.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(man.value); } });
+  const msg = m.el.querySelector('#smsg');
+  (async () => {
+    if (!('BarcodeDetector' in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.textContent = L('এই ব্রাউজারে ক্যামেরা স্ক্যান চলে না। কোড টাইপ করুন বা স্ক্যানার ব্যবহার করুন। (Chrome ব্যবহার করুন)', 'Camera scan is not supported in this browser. Type the code or use a scanner. (Try Chrome)'); return; }
+    try {
+      const det = new window.BarcodeDetector();
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      if (stopped) { stop(); return; }
+      const v = m.el.querySelector('#sv'); v.srcObject = stream; await v.play().catch(() => {});
+      msg.textContent = L('বারকোড ক্যামেরার সামনে ধরুন', 'Hold the barcode in front of the camera');
+      const tick = async () => {
+        if (stopped) return;
+        try { const r = await det.detect(v); if (r && r.length) { done(r[0].rawValue); return; } } catch (e) { /* frame not ready */ }
+        setTimeout(tick, 150);
+      };
+      tick();
+    } catch (e) { msg.textContent = L('ক্যামেরা চালু করা যায়নি। অনুমতি দিন অথবা কোড টাইপ করুন।', 'Could not start the camera. Allow access or type the code.'); }
+  })();
+  return m;
+}
+export const bindScan = (root, onCode) => root.querySelectorAll('[data-scan]').forEach((b) => b.addEventListener('click', () => scanBarcode(onCode || (() => {}))));
 
 // ---------- shared links & the signed-in user's Google photo ----------
 export const LINKS = {

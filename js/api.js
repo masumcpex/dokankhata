@@ -33,7 +33,7 @@ const MSG = {
   shop_limit: ['একটি অ্যাকাউন্টে একটাই দোকান খোলা যায়', 'One account can have only one shop'],
   phone_required: ['সঠিক মোবাইল নম্বর দিন (যেমন 01X… বা +60…)', 'Enter a valid mobile number (e.g. 01X… or +60…)'],
   need_code: ['দোকান খুলতে অ্যাডমিনের দেওয়া গোপন কোড লাগবে', 'An access code from the admin is needed to open a shop'],
-  too_many: ['অনেকবার ভুল কোড দেওয়া হয়েছে। ১৫ মিনিট পরে আবার চেষ্টা করুন', 'Too many wrong codes. Try again in 15 minutes'],
+  too_many: ['অনেকবার ভুল কোড দেওয়া হয়েছে। 15 মিনিট পরে আবার চেষ্টা করুন', 'Too many wrong codes. Try again in 15 minutes'],
   email_unverified: ['আগে ইমেইল যাচাই করুন', 'Please verify your email first'],
   audit_immutable: ['অডিট রেকর্ড বদলানো যায় না', 'Audit records cannot be changed'],
 };
@@ -41,13 +41,14 @@ export function explain(err) {
   const raw = (err && (err.message || err.error_description || err.details)) || String(err || '');
   const m = /E:([a-z_]+)(?::(.*))?/.exec(raw);
   if (m && MSG[m[1]]) { const t = L(...MSG[m[1]]); return t.replace('{0}', (m[2] || '').trim()); }
+  if (/products_barcode_uq/.test(raw)) return L('এই বারকোড আরেকটি পণ্যে আগে থেকেই আছে', 'This barcode is already used by another product');
   if (err && (err.code === '23505' || /duplicate key/i.test(raw))) return L('এটি আগে থেকেই আছে', 'This already exists');
   if (err && (err.code === '42501' || /row-level security|permission denied/i.test(raw))) return L('এই কাজের অনুমতি আপনার নেই', 'You do not have permission for this');
   if (/Failed to fetch|NetworkError|Load failed/i.test(raw)) return L('ইন্টারনেট সংযোগ দেখুন', 'Check your internet connection');
   if (/Invalid login credentials/i.test(raw)) return L('ইমেইল বা পাসওয়ার্ড ভুল', 'Wrong email or password');
   if (/Email not confirmed/i.test(raw)) return L('ইমেইল এখনো যাচাই হয়নি। ইনবক্সের লিংকে ক্লিক করুন', 'Email not confirmed yet. Click the link in your inbox');
   if (/already registered/i.test(raw)) return L('এই ইমেইল দিয়ে আগেই অ্যাকাউন্ট আছে', 'An account with this email already exists');
-  if (/Password should be/i.test(raw)) return L('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের দিন', 'Password must be at least 6 characters');
+  if (/Password should be/i.test(raw)) return L('পাসওয়ার্ড কমপক্ষে 6 অক্ষরের দিন', 'Password must be at least 6 characters');
   if (/Bucket not found/i.test(raw)) return L('ছবির স্টোরেজ সেটআপ হয়নি (storage.sql চালান)', 'Image storage is not set up (run storage.sql)');
   return raw || L('কিছু একটা সমস্যা হয়েছে', 'Something went wrong');
 }

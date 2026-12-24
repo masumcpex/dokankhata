@@ -3,7 +3,8 @@ import { S, L, setLang, setTheme, applyBrand } from './state.js';
 import { html, raw, icon, money, nf, qtyf, unitName, fdate, fdatetime, avatar, bookNo, on, $, $$, emptyState, loadingBox } from './ui.js';
 import { isConfigured, initClient, explain } from './api.js';
 
-const root = document.getElementById('app');
+let root = document.getElementById('app');
+let extra = {};
 const token = new URLSearchParams(location.search).get('t');
 let data = null, tab = 'ledger';
 
@@ -26,11 +27,12 @@ function fail(msg) { root.innerHTML = html`<div class="center-screen"><div class
 
 function draw() {
   const c = data.customer, sh = data.shop;
-  let bal = 0; const asc = [...data.entries].reverse().map((e) => { bal += (e.kind === 'charge' ? 1 : e.kind === 'payment' ? -1 : 0) * Number(e.amount); return { ...e, bal }; }).reverse();
+  let bal = 0; const asc = [...data.entries].reverse().map((e) => { bal += (e.kind === 'charge' || e.kind === 'opening' ? 1 : e.kind === 'payment' ? -1 : 0) * Number(e.amount); return { ...e, bal }; }).reverse();
   const todayBills = data.bills.filter((b) => b.sale_date === data.today);
   root.innerHTML = html`<div class="portal-wrap">
     <header class="row no-print" style="justify-content:space-between"><div class="row">${sh.logo_url ? html`<span class="avatar sm"><img src="${sh.logo_url}" alt=""></span>` : html`<span class="avatar sm">${sh.name.trim()[0]}</span>`}<div><b>${sh.name}</b>${sh.phone ? html`<div class="muted xs"><a href="tel:${sh.phone}">${sh.phone}</a></div>` : ''}</div></div>
-      <div class="row"><button class="btn btn-ghost btn-sm" id="lg"><b>${S.lang === 'bn' ? 'EN' : 'বাং'}</b></button><button class="btn btn-ghost btn-icon btn-sm" id="th" aria-label="theme">${icon(S.theme === 'dark' ? 'sun' : 'moon')}</button></div></header>
+      <div class="row">${extra.signOut ? html`<button class="btn btn-ghost btn-sm" id="so" aria-label="${L('লগআউট', 'Sign out')}">${icon('logout', 'i-sm')}</button>` : ''}<button class="btn btn-ghost btn-sm" id="lg"><b>${S.lang === 'bn' ? 'EN' : 'বাং'}</b></button><button class="btn btn-ghost btn-icon btn-sm" id="th" aria-label="theme">${icon(S.theme === 'dark' ? 'sun' : 'moon')}</button></div></header>
+    ${extra.accounts && extra.accounts.length > 1 ? html`<select class="select no-print" id="acc">${extra.accounts.map((a) => html`<option value="${a.customer_id}" ${a.customer_id === extra.current ? 'selected' : ''}>${a.shop_name} · ${a.name}</option>`)}</select>` : ''}
     <section class="card print-area"><div class="print-only"><h2>${sh.name}</h2><div>${L('বাকি খাতার স্টেটমেন্ট', 'Credit statement')} — ${fdate(data.today)}</div></div>
       <div class="row" style="gap:14px">${avatar(c.name, c.photo_url, 'sm round')}<div class="grow"><h1>${c.name}</h1><div class="muted sm">${c.book_number ? bookNo(c.book_number) : ''}${c.occupation ? ' · ' + c.occupation : ''}</div></div></div>
       <div style="margin-top:16px"><div class="muted sm">${L('বর্তমান মোট বাকি', 'Current total due')}</div><div class="${c.balance > 0 ? 'due' : 'clear'}" style="font-size:2.2rem;line-height:1.2">${money(c.balance)}</div></div>
@@ -38,7 +40,7 @@ function draw() {
     ${todayBills.length ? html`<section class="card no-print"><h2 style="margin-bottom:8px">${L('আজকের বিল', "Today's bills")}</h2>${todayBills.map((b) => html`<div class="row between" style="padding:6px 0"><span>${b.invoice_no}</span><b class="num">${money(b.total)}</b></div>`)}</section>` : ''}
     <div class="row between no-print"><div class="seg"><button data-t="ledger" class="${tab === 'ledger' ? 'on' : ''}">${L('লেনদেন', 'Transactions')}</button><button data-t="bills" class="${tab === 'bills' ? 'on' : ''}">${L('বিল', 'Bills')}</button></div><button class="btn btn-outline btn-sm" id="pr">${icon('print', 'i-sm')} PDF</button></div>
     ${tab === 'ledger' ? html`<section class="card pad0">${asc.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L('তারিখ', 'Date')}</th><th>${L('বিবরণ', 'Details')}</th><th class="r">${L('বাকি', 'Charge')}</th><th class="r">${L('জমা', 'Paid')}</th><th class="r">${L('ব্যালেন্স', 'Balance')}</th></tr></thead><tbody>
-      ${asc.map((e) => html`<tr><td class="sm nowrap">${fdate(e.entry_date)}</td><td>${e.invoice_no || e.note || (e.kind === 'charge' ? L('বাকি', 'Credit') : e.kind === 'cash' ? L('নগদ ', 'Cash ') + money(e.amount) : e.kind === 'online_qr' ? L('অনলাইন ', 'Online ') + money(e.amount) : L('জমা', 'Payment'))}</td><td class="r num ${e.kind === 'charge' ? 'due' : ''}">${e.kind === 'charge' ? money(e.amount) : ''}</td><td class="r num ${e.kind === 'payment' ? 'clear' : ''}">${e.kind === 'payment' ? money(e.amount) : ''}</td><td class="r num ledger-bal">${money(e.bal)}</td></tr>`)}</tbody></table></div>` : emptyState('book', L('এখনো কোনো লেনদেন নেই', 'No transactions yet'))}</section>`
+      ${asc.map((e) => html`<tr><td class="sm nowrap">${fdate(e.entry_date)}</td><td>${e.invoice_no || e.note || (e.kind === 'charge' ? L('বাকি', 'Credit') : e.kind === 'opening' ? L('পুরোনো বাকি', 'Opening balance') : e.kind === 'cash' ? L('নগদ ', 'Cash ') + money(e.amount) : e.kind === 'online_qr' ? L('অনলাইন ', 'Online ') + money(e.amount) : L('জমা', 'Payment'))}</td><td class="r num ${e.kind === 'charge' ? 'due' : ''}">${e.kind === 'charge' ? money(e.amount) : ''}</td><td class="r num ${e.kind === 'payment' ? 'clear' : ''}">${e.kind === 'payment' ? money(e.amount) : ''}</td><td class="r num ledger-bal">${money(e.bal)}</td></tr>`)}</tbody></table></div>` : emptyState('book', L('এখনো কোনো লেনদেন নেই', 'No transactions yet'))}</section>`
       : html`<div class="stack">${data.bills.length ? data.bills.map((b) => html`<details class="card"><summary class="row between" style="cursor:pointer;list-style:none"><span><b>${b.invoice_no}</b> <span class="muted sm">· ${fdate(b.sale_date)}</span></span><b class="num">${money(b.total)}</b></summary>
         <div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><tbody>${b.items.map((i) => html`<tr><td>${i.name}</td><td class="r num">${qtyf(i.qty)} ${unitName(i.unit)}</td><td class="r num">${money(i.line_total)}</td></tr>`)}</tbody></table></div>
         <div class="row between sm" style="margin-top:8px"><span>${L('পরিশোধ ', 'Paid ')}${money(b.paid)}</span>${b.due > 0 ? html`<span class="due">${L('বাকি ', 'Due ')}${money(b.due)}</span>` : ''}</div></details>`) : emptyState('file', L('কোনো বিল নেই', 'No bills'))}</div>`}
@@ -46,6 +48,14 @@ function draw() {
   $('#lg').onclick = () => { setLang(S.lang === 'bn' ? 'en' : 'bn'); draw(); };
   $('#th').onclick = () => { setTheme(S.theme === 'dark' ? 'light' : 'dark'); applyBrand(sh.brand_color); draw(); };
   $('#pr').onclick = () => window.print();
+  if ($('#so')) $('#so').onclick = extra.signOut;
+  if ($('#acc')) $('#acc').onchange = (e) => extra.onSwitch(e.target.value);
   on(root, 'click', '[data-t]', (e, b) => { tab = b.dataset.t; draw(); });
 }
-main();
+if (location.pathname.endsWith('portal.html')) main();
+
+export function drawPortal(rootEl, d, ex = {}) {
+  root = rootEl; data = d; extra = ex; tab = 'ledger';
+  if (!S.shop) S.shop = { timezone: 'Asia/Kuala_Lumpur' };
+  applyBrand(d.shop.brand_color); draw();
+}

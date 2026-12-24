@@ -1,6 +1,6 @@
 // Tiny dependency-free SVG bar chart
 import { S } from './state.js';
-const compact = (v) => new Intl.NumberFormat(S.lang === 'bn' ? 'bn-BD' : 'en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(v);
+const compact = (v) => new Intl.NumberFormat(S.lang === 'bn' ? 'bn-BD-u-nu-latn' : 'en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(v);
 function niceStep(max, ticks) {
   const raw = max / ticks, p = Math.pow(10, Math.floor(Math.log10(raw || 1))), f = raw / p;
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
