@@ -73,8 +73,10 @@ export function pickCustomer({ customers, books, onNew }) {
     let picked = false;
     const bk = Object.fromEntries(books.map((b) => [b.id, b.number]));
     const listHtml = (q) => {
-      const s = q.trim().toLowerCase();
-      const rows = customers.filter((c) => c.active !== false && (!s || c.name.toLowerCase().includes(s) || (c.phone || '').includes(s) || String(bk[c.book_id] || '') === s || bookNo(bk[c.book_id] || 0).toLowerCase().includes(s))).slice(0, 60);
+      const s = toLatin(q.trim().toLowerCase());
+      const num = /^\d{1,4}$/.test(s) ? String(Number(s)) : null;
+      const byNum = num ? customers.filter((c) => c.active !== false && String(bk[c.book_id] || '') === num) : [];
+      const rows = (byNum.length ? byNum : customers.filter((c) => c.active !== false && (!s || c.name.toLowerCase().includes(s) || (c.phone || '').includes(s)))).slice(0, 60);
       return rows.length ? html`<div class="list">${rows.map((c) => html`<div class="list-item tap" data-id="${c.id}">${avatar(c.name, c.photo_url, 'xs')}<div class="grow"><b class="truncate" style="display:block">${c.name}</b><span class="muted xs">${bk[c.book_id] ? bookNo(bk[c.book_id]) : ''} ${c.phone ? '· ' + c.phone : ''}</span></div><span class="${c.balance > 0 ? 'due' : 'muted'} sm">${money(c.balance)}</span></div>`)}</div>`
         : emptyState('users', L('কাস্টমার পাওয়া যায়নি', 'No customer found'));
     };
