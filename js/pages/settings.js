@@ -1,5 +1,5 @@
 import { S, L, setLang, setTheme, applyBrand } from '../state.js';
-import { html, icon, on, $, toast, busy, downloadCSV, openModal, money } from '../ui.js';
+import { html, icon, on, $, toast, busy, downloadCSV, openModal, money, confirmBox } from '../ui.js';
 import { run, rpc, fetchAll, uploadImage } from '../api.js';
 import { refreshShop } from '../app.js';
 import { custCodeDialog } from '../forms.js';
@@ -27,8 +27,6 @@ export async function render(ctx) {
       <div class="row wrap"><button class="btn btn-outline" id="xall">${icon('download', 'i-sm')} ${L('সব তথ্য ডাউনলোড (CSV)', 'Download everything (CSV)')}</button></div><div class="help" id="xmsg"></div></section>
     ${S.role === 'owner' || S.role === 'manager' ? html`<section class="card stack"><h2>${L('বাকির হিসাব মিলিয়ে দেখুন', 'Check credit accounts')}</h2><p class="muted sm">${L('প্রতিটি কাস্টমারের সংরক্ষিত বাকি, কেনাকাটা ও জমা এন্ট্রির যোগফলের সাথে মেলে কিনা দেখায়। এটা শুধু দেখে, কিছু বদলায় না।', 'Compares each customer’s stored due, purchases and paid against their entries. Read-only: it changes nothing.')}</p>
       <div><button class="btn btn-outline" id="audit" type="button">${icon('shield', 'i-sm')} ${L('পরীক্ষা করুন', 'Run check')}</button></div></section>` : ''}
-    ${S.role === 'owner' || S.role === 'manager' ? html`<section class="card stack"><h2>${L('কাস্টমার অ্যাক্সেস', 'Customer Access Management')}</h2><p class="muted sm">${L('কাস্টমার নিজের Gmail দিয়ে শুধু নিজের হিসাব দেখতে পারবে (দেখা ছাড়া কিছু করা যাবে না)।', 'Customers see only their own account with their Gmail (read-only).')}</p>
-      <div><button class="btn btn-outline" id="cacc" type="button">${icon('users', 'i-sm')} ${L('অ্যাক্সেস দেখুন', 'View access')}</button></div></section>` : ''}
     <section class="card stack"><h2>${L('আমার পছন্দ', 'My preferences')}</h2><div class="row wrap"><button class="btn btn-outline" id="pl">${icon('globe', 'i-sm')} ${S.lang === 'bn' ? 'English' : 'বাংলা'}</button><button class="btn btn-outline" id="pt">${icon(S.theme === 'dark' ? 'sun' : 'moon', 'i-sm')} ${S.theme === 'dark' ? L('লাইট মোড', 'Light mode') : L('ডার্ক মোড', 'Dark mode')}</button></div></section></div>`.toString();
 
   const auditBtn = $('#audit', el);
@@ -43,24 +41,6 @@ export async function render(ctx) {
       m.el.addEventListener('click', (e) => { const tr = e.target.closest('[data-go]'); if (tr) { m.close(); ctx.go('customer/' + tr.dataset.go); } });
     } catch (e) { toast(e.message, { type: 'err' }); }
     auditBtn.disabled = false;
-  };
-
-  const caBtn = $('#cacc', el);
-  if (caBtn) caBtn.onclick = async () => {
-    caBtn.disabled = true;
-    try {
-      const rows = await rpc('cust_access_overview', { p_shop: S.shop.id });
-      const lab = { connected: L('সংযুক্ত', 'Connected'), pending: L('অপেক্ষমাণ', 'Pending'), revoked: L('বাতিল', 'Revoked'), unused: L('অব্যবহৃত', 'Unused'), used: L('ব্যবহৃত', 'Used'), expired: L('মেয়াদ শেষ', 'Expired') };
-      const st = (r) => (r.link && r.link.status) || (r.code && r.code.status === 'unused' ? 'pending' : null);
-      const body = rows.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L('কাস্টমার', 'Customer')}</th><th>${L('অবস্থা', 'Status')}</th><th>${L('কোড', 'Code')}</th><th></th></tr></thead><tbody>${rows.map((r) => html`<tr><td>${r.name || ''}${r.book_number ? ' #' + r.book_number : ''}<div class="muted sm">${r.link && r.link.email ? r.link.email : ''}</div></td><td>${lab[st(r)] || '-'}</td><td>${r.code ? (r.code.hint || '') + ' · ' + (lab[r.code.status] || r.code.status) : '-'}</td><td class="r"><button class="btn btn-sm btn-outline" data-gen="${r.id}">${L('নতুন কোড', 'New code')}</button> ${r.link ? html`<button class="btn btn-sm btn-ghost" data-rev="${r.id}">${L('বাতিল', 'Revoke')}</button>` : ''}</td></tr>`)}</tbody></table></div>` : html`<p>${L('কোনো কাস্টমার নেই।', 'No customers.')}</p>`;
-      const m = openModal({ title: L('কাস্টমার অ্যাক্সেস', 'Customer access'), body, footer: html`<button class="btn btn-ghost" data-close>${L('বন্ধ', 'Close')}</button>` });
-      m.el.addEventListener('click', async (e) => {
-        const g = e.target.closest('[data-gen]'); const v = e.target.closest('[data-rev]');
-        if (g) { const r = rows.find((x) => x.id === g.dataset.gen); m.close(); custCodeDialog({ id: r.id }); }
-        if (v) { try { await rpc('cust_revoke', { p_shop: S.shop.id, p_customer: v.dataset.rev }); toast(L('বাতিল হয়েছে', 'Revoked'), { type: 'ok' }); m.close(); caBtn.click(); } catch (err) { toast(err.message, { type: 'err' }); } }
-      });
-    } catch (e) { toast(e.message, { type: 'err' }); }
-    caBtn.disabled = false;
   };
 
   const files = {};
@@ -100,5 +80,33 @@ export async function render(ctx) {
       for (const [t, cols] of T) { msg.textContent = L('ডাউনলোড হচ্ছে: ', 'Downloading: ') + t; const rows = await fetchAll(() => S.sb.from(t).select('*').eq('shop_id', id).order('id', { ascending: true }), 50000); downloadCSV(`${S.shop.name}-${t}.csv`, [cols, ...rows.map((r) => cols.map((c) => r[c]))]); await new Promise((r) => setTimeout(r, 350)); }
       msg.textContent = L('সব ফাইল ডাউনলোড হয়েছে', 'All files downloaded');
     } catch (err) { msg.textContent = err.message; }
+  });
+}
+
+export async function renderAccess(ctx) {
+  const { el } = ctx; ctx.title(L('কাস্টমার অ্যাক্সেস', 'Customer access'));
+  let q = '';
+  const [custs, books, ov] = await Promise.all([
+    fetchAll(() => S.sb.from('customers').select('id,name,phone,book_id').eq('shop_id', S.shop.id).eq('active', true).order('name')),
+    fetchAll(() => S.sb.from('credit_books').select('id,number').eq('shop_id', S.shop.id)),
+    rpc('cust_access_overview', { p_shop: S.shop.id }),
+  ]);
+  if (!ctx.alive()) return;
+  const bn = Object.fromEntries(books.map((b) => [b.id, b.number])); const om = Object.fromEntries(ov.map((r) => [r.id, r]));
+  const lab = { connected: L('সংযুক্ত', 'Connected'), pending: L('অপেক্ষমাণ', 'Pending'), revoked: L('বাতিল', 'Revoked'), unused: L('অব্যবহৃত', 'Unused'), used: L('ব্যবহৃত', 'Used'), expired: L('মেয়াদ শেষ', 'Expired') };
+  const st = (r) => (r && r.link && r.link.status) || (r && r.code && r.code.status === 'unused' ? 'pending' : null);
+  const draw = () => {
+    const f = custs.filter((c) => !q || (c.name || '').toLowerCase().includes(q) || String(bn[c.book_id] || '') === q || (c.phone || '').includes(q));
+    $('#al', el).innerHTML = f.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L('কাস্টমার', 'Customer')}</th><th>${L('অবস্থা', 'Status')}</th><th>${L('কোড', 'Code')}</th><th></th></tr></thead><tbody>${f.map((c) => { const r = om[c.id]; return html`<tr><td>${bn[c.book_id] ? '#' + bn[c.book_id] + ' ' : ''}${c.name || ''}<div class="muted sm">${r && r.link && r.link.email ? r.link.email : ''}</div></td><td>${lab[st(r)] || '-'}</td><td>${r && r.code ? (r.code.hint || '') + ' · ' + (lab[r.code.status] || r.code.status) : '-'}</td><td class="r"><button class="btn btn-sm btn-outline" data-gen="${c.id}">${L('কোড', 'Code')}</button> ${r && r.link && r.link.status === 'connected' ? html`<button class="btn btn-sm btn-ghost" data-rev="${c.id}">${L('বাতিল', 'Revoke')}</button>` : ''}</td></tr>`; })}</tbody></table></div>`.toString() : html`<p class="muted">${L('কাউকে পাওয়া যায়নি।', 'No customers found.')}</p>`.toString();
+  };
+  el.innerHTML = html`<div class="stack"><p class="muted sm">${L('কাস্টমার নিজের Gmail দিয়ে শুধু নিজের হিসাব দেখতে পারবে (দেখা ছাড়া কিছু করা যাবে না)। কোড ২৪ ঘণ্টা চলে, একবারই ব্যবহার করা যায়।', 'A customer sees only their own account with their Gmail (read-only). A code lasts 24 hours, one use.')}</p>
+    <div class="search">${icon('search')}<input id="aq" class="input" placeholder="${L('বুক নম্বর বা নাম', 'Book no. or name')}" autocomplete="off"></div><div id="al"></div></div>`.toString();
+  draw();
+  $('#aq', el).oninput = (e) => { q = e.target.value.trim().toLowerCase(); draw(); };
+  on(el, 'click', '[data-gen]', (e, b) => { const c = custs.find((x) => x.id === b.dataset.gen); custCodeDialog(c, () => ctx.rerender()); });
+  on(el, 'click', '[data-rev]', async (e, b) => {
+    const r = await confirmBox({ title: L('অ্যাক্সেস বাতিল করবেন?', 'Revoke access?'), message: L('এই কাস্টমার আর নিজের হিসাব দেখতে পারবে না।', 'This customer will no longer see their account.') });
+    if (!r.ok) return;
+    try { await rpc('cust_revoke', { p_shop: S.shop.id, p_customer: b.dataset.rev }); toast(L('বাতিল হয়েছে', 'Revoked'), { type: 'ok' }); ctx.rerender(); } catch (err) { toast(err.message, { type: 'err' }); }
   });
 }

@@ -63,7 +63,8 @@ export async function render(ctx) {
       body: html`<form id="pf" class="form-grid" novalidate>
         <div class="field full"><label>${L('পণ্যের নাম', 'Product name')} *</label><input class="input" id="pn" maxlength="120" value="${c.name || ''}"></div>
         <div class="field"><label>${L('ক্যাটাগরি', 'Category')}</label><select class="select" id="pc"><option value="">${L('— নেই —', '— None —')}</option>${cats.map((x) => html`<option value="${x.id}" ${x.id === c.category_id ? 'selected' : ''}>${x.name}</option>`)}<option value="__new">${L('+ নতুন ক্যাটাগরি…', '+ New category…')}</option></select></div>
-        <div class="field"><label>${L('একক (ইউনিট)', 'Unit')}</label><select class="select" id="pu">${UNITS.map((u) => html`<option value="${u[0]}" ${u[0] === c.unit ? 'selected' : ''}>${S.lang === 'bn' ? u[1] : u[2]}</option>`)}</select></div>
+        <div class="field"><label>${L('একক (ইউনিট)', 'Unit')}</label><select class="select" id="pu">${UNITS.map((u) => html`<option value="${u[0]}" ${u[0] === c.unit ? 'selected' : ''}>${S.lang === 'bn' ? u[1] : u[2]}</option>`)}<option value="__c" ${UNITS.some((u) => u[0] === c.unit) ? '' : 'selected'}>${L('অন্য (নিজে লিখুন)', 'Other (type)')}</option></select>
+          <input class="input ${UNITS.some((u) => u[0] === c.unit) ? 'hidden' : ''}" id="pucx" style="margin-top:6px" maxlength="20" placeholder="${L('যেমন: ৫০০ গ্রাম প্যাক, ১.৫ লিটার', 'e.g. 500g pack, 1.5 L')}" value="${UNITS.some((u) => u[0] === c.unit) ? '' : c.unit}"></div>
         <div class="field full"><label>${L('বারকোড (না থাকলে খালি রাখুন)', 'Barcode (leave empty if none)')}</label><div class="search" style="margin:0"><input class="input" id="pbar" inputmode="numeric" maxlength="64" autocomplete="off" value="${c.barcode || ''}">${scanButton()}</div></div>
         <label class="check full"><input type="checkbox" id="pq" ${c.is_quick ? 'checked' : ''}> <span>${L('ফ্রেশ বাজারের পণ্য (বারকোড ছাড়া, স্টক হিসাব নেই)', 'Fresh-market quick product (no barcode, no stock tracking)')}</span></label>
         <div class="field hidden full" id="ncw"><label>${L('নতুন ক্যাটাগরির নাম', 'New category name')}</label><input class="input" id="nc" maxlength="60"></div>
@@ -76,6 +77,7 @@ export async function render(ctx) {
       onMount: (mm) => {
         const getPhoto = bindPhoto(mm, c.photo_url);
         bindScan(mm, (code) => { $('#pbar', mm).value = code; });
+        $('#pu', mm).onchange = (e) => $('#pucx', mm).classList.toggle('hidden', e.target.value !== '__c');
         $('#pc', mm).onchange = (e) => $('#ncw', mm).classList.toggle('hidden', e.target.value !== '__new');
         const fail = (t) => { const e = $('#perr', mm); e.textContent = t; e.classList.remove('hidden'); };
         const save = (btn) => busy(btn, async () => {
@@ -94,7 +96,7 @@ export async function render(ctx) {
             const barcode = $('#pbar', mm).value.trim() || null;
             if (barcode && (barcode.length < 4 || barcode.length > 64)) return fail(L('বারকোড কমপক্ষে ৪ অক্ষরের হতে হবে'.replace('৪', '4'), 'Barcode must be at least 4 characters'));
             const quick = $('#pq', mm).checked;
-            const row = { name, barcode: quick ? null : barcode, is_quick: quick, track_stock: !quick, category_id, unit: $('#pu', mm).value, buy_price: toNum($('#pb', mm).value), sell_price: sell, min_stock: toNum($('#pm', mm).value), photo_url: await getPhoto() };
+            const row = { name, barcode: quick ? null : barcode, is_quick: quick, track_stock: !quick, category_id, unit: $('#pu', mm).value === '__c' ? ($('#pucx', mm).value.trim() || 'piece') : $('#pu', mm).value, buy_price: toNum($('#pb', mm).value), sell_price: sell, min_stock: toNum($('#pm', mm).value), photo_url: await getPhoto() };
             if (isNew) {
               const created = (await run(S.sb.from('products').insert({ ...row, shop_id: S.shop.id }).select())).at(0);
               const open = toNum($('#po', mm).value);
