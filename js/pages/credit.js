@@ -32,7 +32,8 @@ export async function render(ctx) {
   const filtered = () => {
     const s = st.q.trim().toLowerCase();
     const isNum = /^\d+$/.test(s);
-    const list = customers.filter((c) => (!st.onlyDue || c.balance > 0) && (!s || c.name.toLowerCase().includes(s) || (c.phone || '').includes(s) || (c.foreman_name || '').toLowerCase().includes(s) || (isNum && String(numOf(c)) === String(Number(s)))));
+    const byNum = /^\d{1,4}$/.test(s) ? customers.filter((c) => String(numOf(c)) === String(Number(s))) : [];
+    const list = customers.filter((c) => (!st.onlyDue || c.balance > 0) && (byNum.length ? byNum.includes(c) : (!s || c.name.toLowerCase().includes(s) || (c.phone || '').includes(s) || (c.foreman_name || '').toLowerCase().includes(s) || (isNum && String(numOf(c)) === String(Number(s))))));
     return list.sort((x, y) => (isNum && (numOf(x) === Number(s)) !== (numOf(y) === Number(s)) ? (numOf(x) === Number(s) ? -1 : 1) : numOf(x) - numOf(y) || x.name.localeCompare(y.name)));
   };
   const drawBooks = () => {};
