@@ -231,6 +231,7 @@ const NAV = () => [
   { id: 'purchases', ic: 'truck', t: L('কেনাকাটা', 'Purchases'), show: can('purchase'), g: 'main' },
   { id: 'expenses', ic: 'wallet', t: L('খরচ', 'Expenses'), show: true, g: 'main' },
   { id: 'reports', ic: 'chart', t: L('রিপোর্ট', 'Reports'), show: can('report'), g: 'main' },
+  { id: 'access', ic: 'shield', t: L('কাস্টমার অ্যাক্সেস', 'Customer access'), show: S.role === 'owner' || S.role === 'manager', g: 'manage' },
   { id: 'team', ic: 'users', t: L('কর্মচারী', 'Team'), show: can('team'), g: 'manage' },
   { id: 'activity', ic: 'list', t: L('অ্যাক্টিভিটি লগ', 'Activity Log'), show: can('audit'), g: 'manage' },
   { id: 'settings', ic: 'settings', t: L('সেটিংস', 'Settings'), show: can('settings'), g: 'manage' },
@@ -268,7 +269,7 @@ export function renderShell() {
       <main id="page" class="page"></main>
     </div></div>
     <nav class="tabbar no-print">${mobileTabs.map((t) => t.fab
-      ? html`<a href="#/${t.id}" class="fab" data-nav="${t.id}"><span class="circle">${icon('plus', 'i-lg')}</span><span class="lbl">${t.t}</span></a>`
+      ? html`<a href="#/${t.id}?scan=1" class="fab" data-nav="${t.id}"><span class="circle">${icon('barcode', 'i-lg')}</span><span class="lbl">${t.t}</span></a>`
       : html`<a href="#/${t.id}" data-nav="${t.id}" class="${curPage === t.id ? 'active' : ''}">${icon(t.ic)}<span>${t.t}</span></a>`)}
       <button id="b-more">${icon('menu')}<span>${L('আরও', 'More')}</span></button></nav>`.toString();
   $('#b-lang').onclick = () => { setLang(S.lang === 'bn' ? 'en' : 'bn'); renderShell(); route(); };
@@ -305,6 +306,7 @@ function openAccount() {
 
 // ----------------------------------------------------------------- router ----
 const PAGES = {
+  access: () => import('./pages/settings.js').then((m) => ({ render: m.renderAccess })),
   dashboard: () => import('./pages/dashboard.js'),
   pos: () => import('./pages/pos.js'),
   bills: () => import('./pages/bills.js'),
