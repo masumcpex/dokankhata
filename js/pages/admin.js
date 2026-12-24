@@ -25,8 +25,8 @@ export async function render(ctx) {
     const m = openModal({ title: L('নতুন গোপন কোড', 'New access code'),
       body: html`<form id="cf" class="stack" style="gap:14px" novalidate>
         <div class="field"><label for="ce">${L('শুধু এই Gmail/ইমেইলের জন্য (ঐচ্ছিক)', 'Only for this email (optional)')}</label><input id="ce" type="email" class="input" inputmode="email" placeholder="name@gmail.com" autocomplete="off"></div>
-        <div class="field"><label for="cn">${L('নোট (কার জন্য)', 'Note (who is it for)')}</label><input id="cn" class="input" maxlength="80" placeholder="${L('যেমন: সাইট ৩ এর ক্যান্টিন', 'e.g. Site 3 canteen')}"></div>
-        <div class="field"><label for="cd">${L('মেয়াদ', 'Valid for')}</label><select id="cd" class="select"><option value="1">${L('১ দিন', '1 day')}</option><option value="7" selected>${L('৭ দিন', '7 days')}</option><option value="30">${L('৩০ দিন', '30 days')}</option><option value="0">${L('মেয়াদ নেই', 'No expiry')}</option></select></div>
+        <div class="field"><label for="cn">${L('নোট (কার জন্য)', 'Note (who is it for)')}</label><input id="cn" class="input" maxlength="80" placeholder="${L('যেমন: সাইট 3 এর ক্যান্টিন', 'e.g. Site 3 canteen')}"></div>
+        <div class="field"><label for="cd">${L('মেয়াদ', 'Valid for')}</label><select id="cd" class="select"><option value="1">${L('1 দিন', '1 day')}</option><option value="7" selected>${L('7 দিন', '7 days')}</option><option value="30">${L('30 দিন', '30 days')}</option><option value="0">${L('মেয়াদ নেই', 'No expiry')}</option></select></div>
         <div class="err-box hidden" id="cerr"></div></form>`,
       footer: html`<button class="btn btn-outline" data-close>${L('বাতিল', 'Cancel')}</button><button class="btn btn-primary" id="cgo">${L('কোড বানান', 'Create code')}</button>`,
       onMount: (mel) => {

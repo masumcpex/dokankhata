@@ -39,7 +39,7 @@ export async function render(ctx) {
   };
   const draw = () => {
     const q = st.q.trim().toLowerCase();
-    const rows = products.filter((p) => p.active !== st.inactive && (!st.cat || p.category_id === st.cat) && (!st.low || (p.min_stock > 0 && p.stock <= p.min_stock)) && (!q || p.name.toLowerCase().includes(q)));
+    const rows = products.filter((p) => p.active !== st.inactive && (!st.cat || p.category_id === st.cat) && (!st.low || (p.min_stock > 0 && p.stock <= p.min_stock)) && (!q || (p.barcode || '').includes(q) || p.name.toLowerCase().includes(q)));
     const cn = Object.fromEntries(cats.map((c) => [c.id, c.name]));
     $('#psub', el).textContent = L(`${nf(products.filter((p) => p.active).length, 0)}টি পণ্য`, `${nf(products.filter((p) => p.active).length, 0)} products`);
     $('#tbl', el).innerHTML = rows.length ? html`<div class="tbl-wrap"><table class="tbl stackable"><thead><tr><th>${L('পণ্য', 'Product')}</th><th>${L('ক্যাটাগরি', 'Category')}</th>${seeCost ? html`<th class="r">${L('ক্রয়মূল্য', 'Buy')}</th>` : ''}<th class="r">${L('বিক্রয়মূল্য', 'Sell')}</th><th class="r">${L('স্টক', 'Stock')}</th><th></th></tr></thead><tbody>
@@ -48,22 +48,24 @@ export async function render(ctx) {
         <td data-l="${L('ক্যাটাগরি', 'Category')}" class="muted sm">${cn[p.category_id] || '—'}</td>
         ${seeCost ? html`<td class="r num" data-l="${L('ক্রয়', 'Buy')}">${money(p.buy_price)}</td>` : ''}
         <td class="r num" data-l="${L('বিক্রয়', 'Sell')}">${money(p.sell_price)}</td>
-        <td class="r" data-l="${L('স্টক', 'Stock')}"><span class="badge ${p.stock <= 0 ? 'bad' : low ? 'warn' : 'ok'}">${qtyf(p.stock)} ${unitName(p.unit)}</span></td>
+        <td class="r" data-l="${L('স্টক', 'Stock')}">${p.track_stock === false ? html`<span class="badge">${L('ফ্রেশ', 'Fresh')}</span>` : html`<span class="badge ${p.stock <= 0 ? 'bad' : low ? 'warn' : 'ok'}">${qtyf(p.stock)} ${unitName(p.unit)}</span>`}</td>
         <td class="r full nowrap"><button class="btn btn-ghost btn-sm" data-stock="${p.id}">${icon('box', 'i-sm')} ${L('স্টক', 'Stock')}</button><button class="btn btn-ghost btn-sm btn-icon" data-hist="${p.id}" aria-label="${L('ইতিহাস', 'History')}">${icon('clock', 'i-sm')}</button>${can('product') ? html`<button class="btn btn-ghost btn-sm btn-icon" data-edit="${p.id}" aria-label="${L('সম্পাদনা', 'Edit')}">${icon('edit', 'i-sm')}</button>` : ''}</td></tr>`; })}</tbody></table></div>`.toString()
       : emptyState('box', products.length ? L('কোনো পণ্য মেলেনি', 'No products match') : L('এখনো কোনো পণ্য নেই', 'No products yet'), products.length ? '' : L('"নতুন পণ্য" চেপে প্রথম পণ্য যোগ করুন', 'Tap “New product” to add your first one')).toString();
   };
   drawChips(); draw();
 
   // ---- product form ----
-  const productForm = (p) => {
+  const productForm = (p, pre = {}) => {
     const isNew = !p;
-    const c = p || { unit: 'piece', buy_price: '', sell_price: '', min_stock: '' };
+    const c = p || { unit: 'piece', buy_price: '', sell_price: '', min_stock: '', ...pre };
     const m = openModal({
       title: isNew ? L('নতুন পণ্য', 'New product') : L('পণ্য সম্পাদনা', 'Edit product'), wide: true,
       body: html`<form id="pf" class="form-grid" novalidate>
         <div class="field full"><label>${L('পণ্যের নাম', 'Product name')} *</label><input class="input" id="pn" maxlength="120" value="${c.name || ''}"></div>
         <div class="field"><label>${L('ক্যাটাগরি', 'Category')}</label><select class="select" id="pc"><option value="">${L('— নেই —', '— None —')}</option>${cats.map((x) => html`<option value="${x.id}" ${x.id === c.category_id ? 'selected' : ''}>${x.name}</option>`)}<option value="__new">${L('+ নতুন ক্যাটাগরি…', '+ New category…')}</option></select></div>
         <div class="field"><label>${L('একক (ইউনিট)', 'Unit')}</label><select class="select" id="pu">${UNITS.map((u) => html`<option value="${u[0]}" ${u[0] === c.unit ? 'selected' : ''}>${S.lang === 'bn' ? u[1] : u[2]}</option>`)}</select></div>
+        <div class="field full"><label>${L('বারকোড (না থাকলে খালি রাখুন)', 'Barcode (leave empty if none)')}</label><div class="search" style="margin:0"><input class="input" id="pbar" inputmode="numeric" maxlength="64" autocomplete="off" value="${c.barcode || ''}">${scanButton()}</div></div>
+        <label class="check full"><input type="checkbox" id="pq" ${c.is_quick ? 'checked' : ''}> <span>${L('ফ্রেশ বাজারের পণ্য (বারকোড ছাড়া, স্টক হিসাব নেই)', 'Fresh-market quick product (no barcode, no stock tracking)')}</span></label>
         <div class="field hidden full" id="ncw"><label>${L('নতুন ক্যাটাগরির নাম', 'New category name')}</label><input class="input" id="nc" maxlength="60"></div>
         <div class="field"><label>${L('ক্রয়মূল্য (প্রতি ইউনিট)', 'Purchase price (per unit)')}</label><input class="input" id="pb" inputmode="decimal" value="${c.buy_price}" placeholder="0"></div>
         <div class="field"><label>${L('বিক্রয়মূল্য (প্রতি ইউনিট)', 'Selling price (per unit)')} *</label><input class="input" id="ps" inputmode="decimal" value="${c.sell_price}" placeholder="0"></div>
@@ -73,6 +75,7 @@ export async function render(ctx) {
       footer: html`${!isNew ? html`<button class="btn btn-soft-danger" id="pact" style="margin-right:auto">${p.active ? L('নিষ্ক্রিয় করুন', 'Deactivate') : L('আবার চালু করুন', 'Reactivate')}</button>` : ''}<button class="btn btn-outline" data-close>${L('বাতিল', 'Cancel')}</button><button class="btn btn-primary" id="psave">${L('সংরক্ষণ', 'Save')}</button>`,
       onMount: (mm) => {
         const getPhoto = bindPhoto(mm, c.photo_url);
+        bindScan(mm, (code) => { $('#pbar', mm).value = code; });
         $('#pc', mm).onchange = (e) => $('#ncw', mm).classList.toggle('hidden', e.target.value !== '__new');
         const fail = (t) => { const e = $('#perr', mm); e.textContent = t; e.classList.remove('hidden'); };
         const save = (btn) => busy(btn, async () => {
@@ -88,7 +91,10 @@ export async function render(ctx) {
               const ex = cats.find((x) => x.name.toLowerCase() === cn.toLowerCase());
               category_id = ex ? ex.id : (await run(S.sb.from('categories').insert({ shop_id: S.shop.id, name: cn }).select())).at(0).id;
             }
-            const row = { name, category_id, unit: $('#pu', mm).value, buy_price: toNum($('#pb', mm).value), sell_price: sell, min_stock: toNum($('#pm', mm).value), photo_url: await getPhoto() };
+            const barcode = $('#pbar', mm).value.trim() || null;
+            if (barcode && (barcode.length < 4 || barcode.length > 64)) return fail(L('বারকোড কমপক্ষে ৪ অক্ষরের হতে হবে'.replace('৪', '4'), 'Barcode must be at least 4 characters'));
+            const quick = $('#pq', mm).checked;
+            const row = { name, barcode: quick ? null : barcode, is_quick: quick, track_stock: !quick, category_id, unit: $('#pu', mm).value, buy_price: toNum($('#pb', mm).value), sell_price: sell, min_stock: toNum($('#pm', mm).value), photo_url: await getPhoto() };
             if (isNew) {
               const created = (await run(S.sb.from('products').insert({ ...row, shop_id: S.shop.id }).select())).at(0);
               const open = toNum($('#po', mm).value);
@@ -184,7 +190,8 @@ export async function render(ctx) {
     });
   };
 
-  bindScan(el);
+  bindScan(el, (code) => { const f = products.find((x) => x.barcode === code); if (f) productForm(f); else if (can('product')) productForm(null, { barcode: code }); else toast(L('এই বারকোডের পণ্য নেই', 'No product with this barcode'), { type: 'err' }); });
+  if (qs.get('new') === '1' && can('product')) productForm(null, qs.get('quick') === '1' ? { is_quick: true, unit: 'kg', buy_price: '', sell_price: '', min_stock: '' } : { barcode: qs.get('barcode') || '' });
   $('#q', el).addEventListener('input', debounce((e) => { st.q = e.target.value; draw(); }, 120));
   on(el, 'click', '#chips .chip', (e, b) => {
     if (b.dataset.low) st.low = !st.low; else if (b.dataset.inactive) st.inactive = !st.inactive; else { st.cat = b.dataset.c; st.low = false; }

@@ -9,7 +9,7 @@ export async function render(ctx) {
   const priv = can('seeCost');
   el.innerHTML = html`<div class="stack"><div class="page-head no-print"><div><h1>${L('রিপোর্ট', 'Reports')}</h1><div class="sub">${L('তারিখ বেছে হিসাব দেখুন, PDF বা Excel (CSV) নিন', 'Pick dates, then print as PDF or export to Excel (CSV)')}</div></div>
     <div class="actions"><button class="btn btn-primary" id="print">${icon('print', 'i-sm')} PDF / Print</button></div></div>
-    <div class="card no-print stack" style="gap:12px"><div class="chips" id="pre">${[['today', L('আজ', 'Today')], ['week', L('গত ৭ দিন', 'Last 7 days')], ['month', L('এই মাস', 'This month')], ['year', L('এই বছর', 'This year')], ['custom', L('নিজে বাছুন', 'Custom')]].map(([k, v]) => html`<button class="chip ${f.preset === k ? 'on' : ''}" data-p="${k}">${v}</button>`)}</div>
+    <div class="card no-print stack" style="gap:12px"><div class="chips" id="pre">${[['today', L('আজ', 'Today')], ['week', L('গত 7 দিন', 'Last 7 days')], ['month', L('এই মাস', 'This month')], ['year', L('এই বছর', 'This year')], ['custom', L('নিজে বাছুন', 'Custom')]].map(([k, v]) => html`<button class="chip ${f.preset === k ? 'on' : ''}" data-p="${k}">${v}</button>`)}</div>
       <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><div class="field"><label>${L('শুরু', 'From')}</label><input type="date" class="input" id="f-from" value="${f.from}"></div><div class="field"><label>${L('শেষ', 'To')}</label><input type="date" class="input" id="f-to" value="${f.to}"></div></div></div>
     <div id="out" class="stack print-area"></div></div>`.toString();
 
@@ -41,7 +41,7 @@ export async function render(ctx) {
             ${hbar(L('নতুন বাকি পড়েছে', 'New dues'), p.new_due, Math.max(p.new_due, p.collections), 'bad')}
             ${hbar(L('বাকি আদায়', 'Dues collected'), p.collections, Math.max(p.new_due, p.collections), 'ok')}
             <div class="row between sm" style="border-top:1px solid var(--line);padding-top:10px"><span class="muted">${L('মোট বাকি এখন', 'Total due now')}</span><b class="due">${money(r.total_due)}</b></div></div>
-          <div class="card stack" style="gap:12px"><h3 class="rep-h">${L('সেরা ৫ পণ্য', 'Top 5 products')}</h3>
+          <div class="card stack" style="gap:12px"><h3 class="rep-h">${L('সেরা 5 পণ্য', 'Top 5 products')}</h3>
             ${top.length ? top.map((x) => hbar(x.name, x.revenue, top[0].revenue, '')) : html`<div class="muted sm">—</div>`}</div>
           <div class="card stack" style="gap:12px"><h3 class="rep-h">${L('খরচের ধরন', 'Where the money went')}</h3>
             ${r.expense_by_category.length ? r.expense_by_category.slice(0, 5).map((d) => hbar(d.category, d.amount, r.expense_by_category[0].amount, 'warn')) : html`<div class="muted sm">${L('কোনো খরচ নেই', 'No expenses')}</div>`}</div>

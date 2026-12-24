@@ -21,7 +21,7 @@ async function list(ctx) {
       <div class="field"><label>${L('ধরন', 'Type')}</label><select class="select" id="f-type"><option value="">${L('সব', 'All')}</option><option value="cash">${L('নগদ', 'Cash')}</option><option value="credit">${L('বাকি', 'Credit')}</option></select></div>
       <div class="field"><label>${L('অবস্থা', 'Status')}</label><select class="select" id="f-status"><option value="active">${L('চালু বিল', 'Active')}</option><option value="void">${L('বাতিল', 'Cancelled')}</option><option value="">${L('সব', 'All')}</option></select></div>
       <div class="field" style="grid-column:1/-1"><label>${L('সার্চ (বিল নম্বর বা কাস্টমারের নাম)', 'Search (invoice no. or customer)')}</label><div class="search">${icon('search')}<input class="input" id="f-q" autocomplete="off"></div></div></div>
-      <div class="row wrap" style="margin-top:12px;gap:8px"><button class="chip" data-p="today">${L('আজ', 'Today')}</button><button class="chip" data-p="week">${L('গত ৭ দিন', 'Last 7 days')}</button><button class="chip" data-p="month">${L('এই মাস', 'This month')}</button></div></div>
+      <div class="row wrap" style="margin-top:12px;gap:8px"><button class="chip" data-p="today">${L('আজ', 'Today')}</button><button class="chip" data-p="week">${L('গত 7 দিন', 'Last 7 days')}</button><button class="chip" data-p="month">${L('এই মাস', 'This month')}</button></div></div>
     <div class="stats" id="sum"></div>
     <div class="card pad0" id="list"></div><div class="center" id="more"></div></div>`.toString();
   const addD = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };

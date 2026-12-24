@@ -11,12 +11,15 @@ export async function render(ctx) {
   if (!ctx.alive()) return;
   const priv = can('seeCost');
   const dflt = { sales: 0, bills: 0, cash_sales: 0, credit_sales: 0, online_sales: 0, collections: 0, expenses: 0, purchases: 0, cogs: 0 };
+  const y = { ...dflt, ...(st.y || {}) };
   const t = { ...dflt, ...(st.t || {}) }, m = { ...dflt, ...(st.m || {}) };
   st.top_due = st.top_due || []; st.low_stock = st.low_stock || [];
   const profitT = priv ? t.sales - t.cogs - t.expenses : null;
   const profitM = priv ? m.sales - m.cogs - m.expenses : null;
   const s = S.shop;
   let mode = 'daily';
+  const dsal = t.sales - y.sales, dpc = y.sales > 0 ? Math.round((dsal / y.sales) * 100) : null;
+  const cmpHtml = html`<span class="cmp ${dsal >= 0 ? 'up' : 'down'}">${dsal >= 0 ? '▲' : '▼'} ${money(Math.abs(dsal))}${dpc === null ? '' : ' (' + nf(Math.abs(dpc), 0) + '%)'}</span>`;
 
   el.innerHTML = html`<div class="stack">
     <section class="hero">
@@ -44,9 +47,18 @@ export async function render(ctx) {
       ${stat('alert', st.low_stock_count ? 'bad' : '', L('স্টক কমে গেছে', 'Low stock'), nf(st.low_stock_count, 0), st.low_stock_count ? L('পণ্য কিনতে হবে', 'items need restocking') : L('সব ঠিক আছে', 'All good'))}
     </div>
 
+    <section class="card"><div class="card-head"><h2>${L('আজ বনাম গতকাল', 'Today vs yesterday')}</h2></div>
+      <div class="cmp-grid"><div><div class="muted xs">${L('আজ', 'Today')}</div><b class="lg">${money(t.sales)}</b></div><div><div class="muted xs">${L('গতকাল', 'Yesterday')}</div><b class="lg">${money(y.sales)}</b></div>
+      <div><div class="muted xs">${L('পার্থক্য', 'Change')}</div>${cmpHtml}</div></div></section>
+
     <section class="card"><div class="card-head"><h2>${L('বিক্রির ধরন', 'Sales by method')}</h2>
       <div class="seg" id="dseg"><button data-r="t" class="on">${L('আজ', 'Today')}</button><button data-r="m">${L('এই মাস', 'This month')}</button></div></div>
       <div id="dn"></div><div class="dn-sum" id="dsum"></div></section>
+
+
+    <section class="card"><div class="card-head"><h2>${L('ক্যাটাগরি অনুযায়ী বিক্রি', 'Sales by category')}</h2></div><div id="cats"></div></section>
+
+    <section class="card"><div class="card-head"><h2>${L('এই মাসের সেরা বিক্রি', 'Best sellers this month')}</h2></div>${(st.best || []).length ? (st.best || []).map((x, i) => html`<div class="cat-row"><span class="truncate"><b>${nf(i + 1, 0)}.</b> ${x.name}</span><b>${money(x.amount)}</b><span class="muted" style="text-align:right">${nf(x.qty, 2).replace(/\.?0+$/, '')}</span></div>`).join('') : emptyState('box', L('এখনো বিক্রি নেই', 'No sales yet')).toString()}</section>
 
     <div class="grid split">
       <section class="card"><div class="card-head"><h2>${L('বিক্রির চার্ট', 'Sales chart')}</h2>
@@ -62,7 +74,7 @@ export async function render(ctx) {
   </div>`.toString();
 
   const series = { daily: st.series_daily, weekly: st.series_weekly, monthly: st.series_monthly };
-  const dFmt = (d, o) => new Intl.DateTimeFormat(S.lang === 'bn' ? 'bn-BD' : 'en-GB', { ...o, timeZone: 'UTC' }).format(new Date(d + 'T12:00:00Z'));
+  const dFmt = (d, o) => new Intl.DateTimeFormat(S.lang === 'bn' ? 'bn-BD-u-nu-latn' : 'en-GB', { ...o, timeZone: 'UTC' }).format(new Date(d + 'T12:00:00Z'));
   const draw = () => {
     const data = series[mode];
     barChart($('#chart', el), data, {
@@ -77,8 +89,13 @@ export async function render(ctx) {
     donut($('#dn', el), [{ label: L('নগদ', 'Cash'), value: n(p.cash_sales), color: 'var(--ok)' }, { label: L('বাকি', 'Credit'), value: n(p.credit_sales), color: 'var(--accent)' }, { label: L('অনলাইন ব্যাংকিং', 'Online Banking'), value: n(p.online_sales), color: 'var(--online)' }], money, (v) => nf(v, 0), L('মোট বিক্রি', 'Total sales'));
     $('#dsum', el).textContent = `${L('নগদ', 'Cash')} ${money(n(p.cash_sales))} + ${L('বাকি', 'Credit')} ${money(n(p.credit_sales))} + ${L('অনলাইন', 'Online')} ${money(n(p.online_sales))} = ${L('মোট বিক্রি', 'Total sales')} ${money(n(p.cash_sales) + n(p.credit_sales) + n(p.online_sales))}`;
   };
-  drawDn();
-  on(el, 'click', '#dseg button', (e, b) => { rng = b.dataset.r; el.querySelectorAll('#dseg button').forEach((x) => x.classList.toggle('on', x === b)); drawDn(); });
+  const drawCats = () => {
+    const rows = ((rng === 't' ? st.cat_t : st.cat_m) || []).map((x) => ({ name: x.name === '#daily' ? L('দৈনিক এন্ট্রি (বাকি খাতা)', 'Daily entries') : x.name === '—' ? L('ক্যাটাগরি নেই', 'No category') : x.name, amount: Number(x.amount) || 0 })).filter((x) => x.amount > 0);
+    const tot = rows.reduce((a, b) => a + b.amount, 0);
+    $('#cats', el).innerHTML = rows.length ? rows.map((x) => html`<div class="cat-row"><span class="truncate">${x.name}</span><b>${money(x.amount)}</b><span class="muted" style="text-align:right">${nf(tot ? Math.round((x.amount / tot) * 100) : 0, 0)}%</span><div class="cat-bar"><i style="width:${tot ? (x.amount / tot) * 100 : 0}%"></i></div></div>`).join('') : emptyState('box', L('এই সময়ে বিক্রি নেই', 'No sales in this period')).toString();
+  };
+  drawDn(); drawCats();
+  on(el, 'click', '#dseg button', (e, b) => { rng = b.dataset.r; el.querySelectorAll('#dseg button').forEach((x) => x.classList.toggle('on', x === b)); drawDn(); drawCats(); });
   on(el, 'click', '#seg button', (e, b) => { mode = b.dataset.m; el.querySelectorAll('#seg button').forEach((x) => x.classList.toggle('on', x === b)); draw(); });
   let w = window.innerWidth;
   const onResize = () => { if (Math.abs(window.innerWidth - w) > 40) { w = window.innerWidth; draw(); } };

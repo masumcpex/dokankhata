@@ -11,7 +11,7 @@ export async function render(ctx) {
   const load = async () => {
     [books, customers] = await Promise.all([
       run(S.sb.from('credit_books').select('id,number,title').eq('shop_id', S.shop.id).order('number')),
-      fetchAll(() => S.sb.from('customers').select('id,name,phone,photo_url,occupation,foreman_name,book_id,book_no,balance,total_purchase,total_paid,active').eq('shop_id', S.shop.id).eq('active', true).order('name')),
+      fetchAll(() => S.sb.from('customers').select('id,name,phone,photo_url,occupation,foreman_name,book_id,balance,total_purchase,total_paid,active').eq('shop_id', S.shop.id).eq('active', true).order('name')),
     ]);
   };
   await load(); if (!ctx.alive()) return;
@@ -27,9 +27,8 @@ export async function render(ctx) {
     <div class="card pad0" id="body"></div></div>`.toString();
 
   const bookOf = (id) => books.find((b) => b.id === id);
-  const sumOf = (list) => list.reduce((a, c) => a + Number(c.balance || 0), 0);
-  const bookNumOf = (c) => bookOf(c.book_id)?.number ?? c.book_no ?? null;
-  const numOf = (c) => { const n = bookNumOf(c); return n != null ? Number(n) : 1e9; };
+  const sumOf = (list) => list.reduce((a, c) => a + Number(c.balance), 0);
+  const numOf = (c) => (bookOf(c.book_id) ? bookOf(c.book_id).number : 1e9);
   const filtered = () => {
     const s = st.q.trim().toLowerCase();
     const isNum = /^\d+$/.test(s);
@@ -42,14 +41,15 @@ export async function render(ctx) {
     $('#sum', el).innerHTML = html`<div class="card stat"><div class="label"><span class="ic bad">${icon('book', 'i-sm')}</span>${L('মোট বাকি', 'Total due')}</div><div class="value">${money(sumOf(list))}</div></div>
       <div class="card stat"><div class="label"><span class="ic">${icon('users', 'i-sm')}</span>${L('কাস্টমার', 'Customers')}</div><div class="value">${nf(list.length, 0)}</div><div class="hint">${L(`${nf(list.filter((c) => c.balance > 0).length, 0)} জনের বাকি আছে`, `${nf(list.filter((c) => c.balance > 0).length, 0)} with dues`)}</div></div>`.toString();
   };
-  const row = (c) => { const bkNum = bookNumOf(c); return html`<a class="list-item" href="#/customer/${c.id}" style="padding:12px 16px;margin:0;border-radius:0"><span class="bk-badge">${bkNum != null ? bkTag(bkNum) : '–'}</span>${avatar(c.name, c.photo_url, 'sm round')}
+  const row = (c) => html`<a class="list-item" href="#/customer/${c.id}" style="padding:12px 16px;margin:0;border-radius:0"><span class="bk-badge">${bookOf(c.book_id) ? bkTag(bookOf(c.book_id).number) : '–'}</span>${avatar(c.name, c.photo_url, 'sm round')}
     <div class="grow"><b class="truncate" style="display:block">${c.name}</b><span class="muted xs">${c.phone || ''}${c.foreman_name ? ' · ' + L('ফোরম্যান: ', 'Foreman: ') + c.foreman_name : ''}</span></div>
-    <div class="right">${c.balance > 0 ? html`<div class="due">${money(c.balance)}</div>` : c.balance < 0 ? html`<div class="clear">${L('অগ্রিম ', 'Advance ')}${money(-c.balance)}</div>` : html`<div class="muted sm">${L('বাকি নেই', 'Clear')}</div>`}</div></a>`; };
-  const quickRow = (c) => { const bkNum = bookNumOf(c); return html`<div class="quick-row" data-cid="${c.id}" style="padding:10px 16px"><div class="row qr-card" style="min-width:0" role="button" tabindex="0" aria-label="${L('হিসাব এন্ট্রি', 'Open entry keypad')}"><span class="bk-badge">${bkNum != null ? bkTag(bkNum) : '–'}</span><a class="qr-av" href="#/customer/${c.id}" aria-label="${L('প্রোফাইল', 'Profile')}">${avatar(c.name, c.photo_url, 'xs')}</a><div class="grow"><a class="qr-name truncate" href="#/customer/${c.id}" style="display:block;font-weight:700;color:inherit">${c.name}</a><span class="xs ${c.balance > 0 ? 'due' : 'muted'}" data-bal>${L('বাকি ', 'Due ')}${money(c.balance)}</span></div></div>
-    <div class="quick-btns">${[2, 5, 10, 20].map((v) => html`<button class="btn btn-outline btn-sm" data-add="${v}">+${nf(v, 0)}</button>`)}<input class="input" readonly inputmode="none" placeholder="${L('RM', 'RM')}" data-custom aria-label="${L('অন্য পরিমাণ', 'Custom amount')}">${c.balance > 0 ? html`<button class="btn btn-primary btn-sm" data-pay>${L('জমা', 'Pay')}</button>` : ''}</div></div>`; };
+    <div class="right">${c.balance > 0 ? html`<div class="due">${money(c.balance)}</div>` : c.balance < 0 ? html`<div class="clear">${L('অগ্রিম ', 'Advance ')}${money(-c.balance)}</div>` : html`<div class="muted sm">${L('বাকি নেই', 'Clear')}</div>`}</div></a>`;
+  const quickRow = (c) => html`<div class="quick-row" data-cid="${c.id}" style="padding:10px 16px"><div class="row qr-card" style="min-width:0" role="button" tabindex="0" aria-label="${L('হিসাব এন্ট্রি', 'Open entry keypad')}"><span class="bk-badge">${bookOf(c.book_id) ? bkTag(bookOf(c.book_id).number) : '–'}</span><a class="qr-av" href="#/customer/${c.id}" aria-label="${L('প্রোফাইল', 'Profile')}">${avatar(c.name, c.photo_url, 'xs')}</a><div class="grow"><a class="qr-name truncate" href="#/customer/${c.id}" style="display:block;font-weight:700;color:inherit">${c.name}</a><span class="xs ${c.balance > 0 ? 'due' : 'muted'}" data-bal>${L('বাকি ', 'Due ')}${money(c.balance)}</span></div></div>
+    <div class="quick-btns">${[2, 5, 10, 20].map((v) => html`<button class="btn btn-outline btn-sm" data-add="${v}">+${nf(v, 0)}</button>`)}<input class="input" readonly inputmode="none" placeholder="${L('RM', 'RM')}" data-custom aria-label="${L('অন্য পরিমাণ', 'Custom amount')}">${c.balance > 0 ? html`<button class="btn btn-primary btn-sm" data-pay>${L('জমা', 'Pay')}</button>` : ''}</div></div>`;
   const drawBody = () => {
     const list = filtered();
     $$('#mode button', el).forEach((b) => b.classList.toggle('on', b.dataset.m === st.mode));
+    const bk = st.book !== 'all' ? bookOf(st.book) : null;
     if (!customers.length) { $('#body', el).innerHTML = emptyState('users', L('এখনো কোনো কাস্টমার নেই', 'No customers yet'), L('"নতুন বুক" চেপে যোগ করুন', 'Tap “New book” to add one')).toString(); return; }
     if (!list.length) { $('#body', el).innerHTML = emptyState('search', L('কাউকে পাওয়া যায়নি', 'Nobody found')).toString(); return; }
     $('#body', el).innerHTML = (st.mode === 'quick'
@@ -66,13 +66,6 @@ export async function render(ctx) {
   on(el, 'click', '#mode button', (e, b) => { st.mode = b.dataset.m; drawBody(); });
 
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  const pickId = (res) => {
-    if (!res) return '';
-    if (typeof res === 'string') {
-      try { const p = JSON.parse(res); return p?.id || p?.entry_id || res; } catch { return res; }
-    }
-    return res.id || res.entry_id || res.data?.id || '';
-  };
   const pending = new Set();
   const refreshRow = (c) => {
     drawSum();
@@ -86,26 +79,24 @@ export async function render(ctx) {
     } } });
   };
   const apply = (c, method, amount) => {
-    if (method === 'credit') { c.balance = r2(Number(c.balance || 0) + amount); c.total_purchase = r2(Number(c.total_purchase || 0) + amount); }
-    else if (method === 'pay') { c.balance = r2(Number(c.balance || 0) - amount); c.total_paid = r2(Number(c.total_paid || 0) + amount); }
-    else { c.total_purchase = r2(Number(c.total_purchase || 0) + amount); c.total_paid = r2(Number(c.total_paid || 0) + amount); }
+    if (method === 'credit') { c.balance = r2(Number(c.balance) + amount); c.total_purchase = r2(Number(c.total_purchase) + amount); }
+    else if (method === 'pay') { c.balance = r2(Number(c.balance) - amount); c.total_paid = r2(Number(c.total_paid) + amount); }
+    else { c.total_purchase = r2(Number(c.total_purchase) + amount); c.total_paid = r2(Number(c.total_paid) + amount); }
   };
   const submit = async (c, method, amount, btn) => {
     amount = r2(amount);
-    if (!c || !(amount > 0)) { toast(L('টাকার পরিমাণ ০ এর বেশি দিন', 'Enter an amount above 0'), { type: 'err' }); return false; }
+    if (!c || !(amount > 0)) { toast(L('টাকার পরিমাণ 0 এর বেশি দিন', 'Enter an amount above 0'), { type: 'err' }); return false; }
     if (pending.has(c.id)) return false;
-    if (method === 'pay' && amount > Number(c.balance || 0) + 0.001) { toast(L('বাকির চেয়ে বেশি জমা নেওয়া যায় না', 'Payment is more than the due'), { type: 'err' }); return false; }
+    if (method === 'pay' && amount > Number(c.balance) + 0.001) { toast(L('বাকির চেয়ে বেশি জমা নেওয়া যায় না', 'Payment is more than the due'), { type: 'err' }); return false; }
     pending.add(c.id); if (btn) btn.disabled = true;
     try {
-      const rawId = method === 'pay'
+      const id = method === 'pay'
         ? await rpc('add_credit_payment', { p_shop: S.shop.id, p_customer: c.id, p_amount: amount, p_note: null, p_date: null })
         : method === 'credit'
           ? await rpc('add_credit_charge', { p_shop: S.shop.id, p_customer: c.id, p_amount: amount, p_note: null, p_date: null })
           : await rpc('add_quick_entry', { p_shop: S.shop.id, p_customer: c.id, p_amount: amount, p_method: method, p_note: null, p_date: null });
-      const id = pickId(rawId);
       apply(c, method, amount); refreshRow(c);
       undoToast(c, id, (method === 'pay' ? L('জমা ', 'Paid ') : method === 'cash' ? L('নগদ ', 'Cash ') : method === 'online' ? L('অনলাইন ', 'Online ') : '+') + money(amount));
-      load().then(() => drawSum()).catch(() => {});
       return true;
     } catch (e) { toast(e.message, { type: 'err' }); return false; }
     finally { pending.delete(c.id); if (btn) btn.disabled = false; }
@@ -120,24 +111,22 @@ export async function render(ctx) {
   const openCalc = (c, first = 'credit') => {
     let method = first, ex = '';
     const keys = ['7', '8', '9', 'bs', '4', '5', '6', '+', '1', '2', '3', '-', 'C', '0', '.', '='];
-    const bkNum = bookNumOf(c);
     const m = openModal({ title: L('এন্ট্রি', 'Entry'),
-      body: html`<div class="calc"><div class="row calc-who">${avatar(c.name, c.photo_url, 'sm round')}<div class="grow"><b class="truncate" style="display:block">${c.name}</b><span class="muted xs">${bkNum != null ? bkTag(bkNum) : ''} · ${L('বাকি ', 'Due ')}<span id="cdue">${money(c.balance)}</span></span></div></div>
+      body: html`<div class="calc"><div class="row calc-who">${avatar(c.name, c.photo_url, 'sm round')}<div class="grow"><b class="truncate" style="display:block">${c.name}</b><span class="muted xs">${bookOf(c.book_id) ? bkTag(bookOf(c.book_id).number) : ''} · ${L('বাকি ', 'Due ')}<span id="cdue">${money(c.balance)}</span></span></div></div>
         <div class="calc-m">${METHODS.map(([k, v]) => html`<button type="button" class="m-${k}" data-m="${k}">${v}</button>`)}</div>
         ${c.balance > 0 ? html`<button type="button" class="calc-pay" data-m="pay">${icon('wallet', 'i-sm')} ${L('টাকা জমা (পুরোনো বাকি শোধ)', 'Payment (settle old dues)')}</button>` : ''}
         <div class="calc-screen"><div class="calc-ex" id="cex">0</div><div class="calc-val" id="cval">${money(0)}</div></div>
         <div class="calc-keys">${keys.map((k) => html`<button type="button" data-k="${k}">${k === 'bs' ? '⌫' : k === '-' ? '−' : k}</button>`)}</div></div>`,
       footer: html`<button class="btn btn-ghost" data-close>${L('বন্ধ', 'Close')}</button><button class="btn calc-save m-credit" id="csave">${L('সংরক্ষণ', 'Save')}</button>` });
-    const box = m.el, cex = $('#cex', box), cval = $('#cval', box), save = $('#csave', box), cdue = $('#cdue', box);
+    const box = m.el, cex = $('#cex', box), cval = $('#cval', box), save = $('#csave', box);
     const label = () => ({ credit: L('বাকি যোগ করুন', 'Add credit'), cash: L('নগদ সংরক্ষণ', 'Save cash'), online: L('অনলাইন সংরক্ষণ', 'Save online'), pay: L('জমা নিন', 'Take payment') })[method];
     const draw = () => {
       const v = evalExpr(ex);
       cex.textContent = ex ? ex.replace(/-/g, '−') : '0'; cval.textContent = money(v);
-      if (cdue) cdue.textContent = money(c.balance);
       save.className = 'btn calc-save m-' + method; save.textContent = label() + (v > 0 ? ' · ' + money(v) : ''); save.disabled = !(v > 0) || pending.has(c.id);
       box.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === method));
     };
-    box.addEventListener('click', (e) => {
+    box.addEventListener('click', async (e) => {
       const mb = e.target.closest('[data-m]'); if (mb) { method = mb.dataset.m; draw(); return; }
       const kb = e.target.closest('[data-k]'); if (!kb) return;
       const k = kb.dataset.k;
@@ -163,7 +152,7 @@ export async function render(ctx) {
   if (nb) nb.onclick = () => openCustomerForm({ onSaved: reload });
   $('#exp', el).onclick = () => {
     const bk = Object.fromEntries(books.map((b) => [b.id, b.number]));
-    downloadCSV('credit-book.csv', [['book', 'name', 'phone', 'foreman', 'total_purchase', 'total_paid', 'due'], ...customers.map((c) => [bk[c.book_id] ?? c.book_no ?? '', c.name, c.phone || '', c.foreman_name || '', c.total_purchase, c.total_paid, c.balance])]);
+    downloadCSV('credit-book.csv', [['book', 'name', 'phone', 'foreman', 'total_purchase', 'total_paid', 'due'], ...customers.map((c) => [bk[c.book_id] || '', c.name, c.phone || '', c.foreman_name || '', c.total_purchase, c.total_paid, c.balance])]);
   };
   if (qs.get('pay') === '1') {
     const c = await pickCustomer({ customers: customers.filter((x) => x.balance > 0), books });

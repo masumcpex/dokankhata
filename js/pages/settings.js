@@ -1,7 +1,8 @@
 import { S, L, setLang, setTheme, applyBrand } from '../state.js';
-import { html, icon, on, $, toast, busy, downloadCSV } from '../ui.js';
-import { run, fetchAll, uploadImage } from '../api.js';
+import { html, icon, on, $, toast, busy, downloadCSV, openModal, money } from '../ui.js';
+import { run, rpc, fetchAll, uploadImage } from '../api.js';
 import { refreshShop } from '../app.js';
+import { custCodeDialog } from '../forms.js';
 
 const PRESETS = [['#14604A', 'Forest'], ['#0E6F73', 'Teal'], ['#A8412C', 'Brick'], ['#8A5A0B', 'Ochre'], ['#5D6B1E', 'Olive'], ['#2B3330', 'Charcoal']];
 
@@ -24,7 +25,43 @@ export async function render(ctx) {
     <div class="err-box hidden" id="serr"></div><div><button class="btn btn-primary btn-lg" id="ssave" type="submit">${L('সংরক্ষণ করুন', 'Save changes')}</button></div></form>
     <section class="card stack"><h2>${L('ব্যাকআপ ও এক্সপোর্ট', 'Backup & export')}</h2><p class="muted sm">${L('আপনার সব হিসাব ক্লাউডে সংরক্ষিত থাকে। তবুও নিজের কাছে কপি রাখতে CSV (Excel-এ খোলে) নামিয়ে নিন। মাসে অন্তত একবার নেওয়া ভালো।', 'Your data lives in the cloud. Still, keep your own copy: download CSV files (open in Excel) at least once a month.')}</p>
       <div class="row wrap"><button class="btn btn-outline" id="xall">${icon('download', 'i-sm')} ${L('সব তথ্য ডাউনলোড (CSV)', 'Download everything (CSV)')}</button></div><div class="help" id="xmsg"></div></section>
+    ${S.role === 'owner' || S.role === 'manager' ? html`<section class="card stack"><h2>${L('বাকির হিসাব মিলিয়ে দেখুন', 'Check credit accounts')}</h2><p class="muted sm">${L('প্রতিটি কাস্টমারের সংরক্ষিত বাকি, কেনাকাটা ও জমা এন্ট্রির যোগফলের সাথে মেলে কিনা দেখায়। এটা শুধু দেখে, কিছু বদলায় না।', 'Compares each customer’s stored due, purchases and paid against their entries. Read-only: it changes nothing.')}</p>
+      <div><button class="btn btn-outline" id="audit" type="button">${icon('shield', 'i-sm')} ${L('পরীক্ষা করুন', 'Run check')}</button></div></section>` : ''}
+    ${S.role === 'owner' || S.role === 'manager' ? html`<section class="card stack"><h2>${L('কাস্টমার অ্যাক্সেস', 'Customer Access Management')}</h2><p class="muted sm">${L('কাস্টমার নিজের Gmail দিয়ে শুধু নিজের হিসাব দেখতে পারবে (দেখা ছাড়া কিছু করা যাবে না)।', 'Customers see only their own account with their Gmail (read-only).')}</p>
+      <div><button class="btn btn-outline" id="cacc" type="button">${icon('users', 'i-sm')} ${L('অ্যাক্সেস দেখুন', 'View access')}</button></div></section>` : ''}
     <section class="card stack"><h2>${L('আমার পছন্দ', 'My preferences')}</h2><div class="row wrap"><button class="btn btn-outline" id="pl">${icon('globe', 'i-sm')} ${S.lang === 'bn' ? 'English' : 'বাংলা'}</button><button class="btn btn-outline" id="pt">${icon(S.theme === 'dark' ? 'sun' : 'moon', 'i-sm')} ${S.theme === 'dark' ? L('লাইট মোড', 'Light mode') : L('ডার্ক মোড', 'Dark mode')}</button></div></section></div>`.toString();
+
+  const auditBtn = $('#audit', el);
+  if (auditBtn) auditBtn.onclick = async () => {
+    auditBtn.disabled = true;
+    try {
+      const rows = await rpc('credit_audit', { p_shop: S.shop.id });
+      const body = rows.length ? html`<p class="muted sm" style="margin-bottom:8px">${L('এই কাস্টমারদের সংরক্ষিত সংখ্যা আর এন্ট্রির যোগফল মেলেনি। কাস্টমারের প্রোফাইলে গিয়ে এন্ট্রি দেখুন (পুরোনো বাকি হলে “Opening” চাপুন)।', 'These customers’ stored numbers differ from their entries. Open the profile and review the entries (use “Opening” for carried-over dues).')}</p>
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L('নাম', 'Name')}</th><th class="r">${L('বাকি (সংরক্ষিত / এন্ট্রি)', 'Due (stored / entries)')}</th></tr></thead><tbody>${rows.map((r) => html`<tr class="tap" data-go="${r.id}"><td class="bold">${r.name}</td><td class="r num">${money(r.balance)} / ${money(r.calc_balance)}</td></tr>`)}</tbody></table></div>`
+        : html`<p>${L('সব কাস্টমারের হিসাব মিলে গেছে।', 'All customer accounts match.')}</p>`;
+      const m = openModal({ title: L('হিসাব পরীক্ষা', 'Accounts check'), body, footer: html`<button class="btn btn-ghost" data-close>${L('বন্ধ', 'Close')}</button>` });
+      m.el.addEventListener('click', (e) => { const tr = e.target.closest('[data-go]'); if (tr) { m.close(); ctx.go('customer/' + tr.dataset.go); } });
+    } catch (e) { toast(e.message, { type: 'err' }); }
+    auditBtn.disabled = false;
+  };
+
+  const caBtn = $('#cacc', el);
+  if (caBtn) caBtn.onclick = async () => {
+    caBtn.disabled = true;
+    try {
+      const rows = await rpc('cust_access_overview', { p_shop: S.shop.id });
+      const lab = { connected: L('সংযুক্ত', 'Connected'), pending: L('অপেক্ষমাণ', 'Pending'), revoked: L('বাতিল', 'Revoked'), unused: L('অব্যবহৃত', 'Unused'), used: L('ব্যবহৃত', 'Used'), expired: L('মেয়াদ শেষ', 'Expired') };
+      const st = (r) => (r.link && r.link.status) || (r.code && r.code.status === 'unused' ? 'pending' : null);
+      const body = rows.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L('কাস্টমার', 'Customer')}</th><th>${L('অবস্থা', 'Status')}</th><th>${L('কোড', 'Code')}</th><th></th></tr></thead><tbody>${rows.map((r) => html`<tr><td>${r.name || ''}${r.book_number ? ' #' + r.book_number : ''}<div class="muted sm">${r.link && r.link.email ? r.link.email : ''}</div></td><td>${lab[st(r)] || '-'}</td><td>${r.code ? (r.code.hint || '') + ' · ' + (lab[r.code.status] || r.code.status) : '-'}</td><td class="r"><button class="btn btn-sm btn-outline" data-gen="${r.id}">${L('নতুন কোড', 'New code')}</button> ${r.link ? html`<button class="btn btn-sm btn-ghost" data-rev="${r.id}">${L('বাতিল', 'Revoke')}</button>` : ''}</td></tr>`)}</tbody></table></div>` : html`<p>${L('কোনো কাস্টমার নেই।', 'No customers.')}</p>`;
+      const m = openModal({ title: L('কাস্টমার অ্যাক্সেস', 'Customer access'), body, footer: html`<button class="btn btn-ghost" data-close>${L('বন্ধ', 'Close')}</button>` });
+      m.el.addEventListener('click', async (e) => {
+        const g = e.target.closest('[data-gen]'); const v = e.target.closest('[data-rev]');
+        if (g) { const r = rows.find((x) => x.id === g.dataset.gen); m.close(); custCodeDialog({ id: r.id }); }
+        if (v) { try { await rpc('cust_revoke', { p_shop: S.shop.id, p_customer: v.dataset.rev }); toast(L('বাতিল হয়েছে', 'Revoked'), { type: 'ok' }); m.close(); caBtn.click(); } catch (err) { toast(err.message, { type: 'err' }); } }
+      });
+    } catch (e) { toast(e.message, { type: 'err' }); }
+    caBtn.disabled = false;
+  };
 
   const files = {};
   const bindImg = (id, key) => {
@@ -39,7 +76,7 @@ export async function render(ctx) {
     e.preventDefault();
     const fail = (t) => { const x = $('#serr', el); x.textContent = t; x.classList.remove('hidden'); };
     const name = $('#sn', el).value.trim(); if (name.length < 2) return fail(L('দোকানের নাম লিখুন', 'Enter the shop name'));
-    const prefix = $('#ip', el).value.trim().toUpperCase(); if (!/^[A-Z0-9-]{1,8}$/.test(prefix)) return fail(L('বিল নম্বরের শুরুতে শুধু ইংরেজি অক্ষর/সংখ্যা (সর্বোচ্চ ৮টি)', 'Invoice prefix: letters/digits only, up to 8'));
+    const prefix = $('#ip', el).value.trim().toUpperCase(); if (!/^[A-Z0-9-]{1,8}$/.test(prefix)) return fail(L('বিল নম্বরের শুরুতে শুধু ইংরেজি অক্ষর/সংখ্যা (সর্বোচ্চ 8টি)', 'Invoice prefix: letters/digits only, up to 8'));
     await busy($('#ssave', el), async () => {
       try {
         const logo_url = files.logo ? await uploadImage(files.logo, 400) : d.logo;
