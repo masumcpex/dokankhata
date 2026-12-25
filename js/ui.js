@@ -201,20 +201,45 @@ export const loadingBox = () => html`<div class="loading"><div class="spinner" r
 
 // ---------- barcode scan: coming soon ----------
 export const scanButton = () => html`<button type="button" class="scan-btn" data-scan aria-label="${L('বারকোড স্ক্যান', 'Scan barcode')}" title="${L('বারকোড স্ক্যান', 'Scan barcode')}">${icon('barcode')}</button>`;
-export function scanBarcode(onCode) {
-  let stream = null, stopped = false, last = '';
+let actx = null;
+const beep = (freq = 1600, len = 0.12) => {
+  try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) { /* no vibration */ }
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'square'; o.frequency.value = freq; g.gain.value = 0.15;
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + len);
+  } catch (e) { /* no audio */ }
+};
+export function scanBarcode(onCode, opt = {}) {
+  const cont = !!opt.continuous;
+  let stream = null, stopped = false, last = '', lastAt = 0, count = 0; const log = [];
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { /* no audio */ }
   const stop = () => { stopped = true; if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; };
   const m = openModal({
     title: L('বারকোড স্ক্যান', 'Barcode scan'),
     body: html`<div class="scan-box"><video id="sv" playsinline muted autoplay></video><div class="scan-line"></div></div><p class="muted sm" id="smsg" style="margin:8px 0">${L('ক্যামেরা চালু হচ্ছে…', 'Starting camera…')}</p>
-      <div class="row"><input class="input grow" id="sman" inputmode="numeric" placeholder="${L('অথবা কোড টাইপ করুন', 'Or type the code')}" autocomplete="off"><button class="btn btn-primary" id="sok" type="button">OK</button></div>`,
-    footer: html`<button class="btn btn-ghost" data-close>${L('বন্ধ', 'Close')}</button>`,
-    onClose: stop,
+      <div class="row"><input class="input grow" id="sman" inputmode="numeric" placeholder="${L('অথবা কোড টাইপ করুন', 'Or type the code')}" autocomplete="off"><button class="btn btn-primary" id="sok" type="button">OK</button></div>${cont ? html`<div class="scan-log" id="slog"></div>` : ''}`,
+    footer: html`<button class="btn ${cont ? 'btn-primary' : 'btn-ghost'}" data-close id="sdone">${cont ? L('সম্পন্ন', 'Done') : L('বন্ধ', 'Close')}</button>`,
+    onClose: () => { stop(); if (opt.onEnd) opt.onEnd(); },
   });
-  const done = (code) => { const c = String(code || '').trim(); if (!c || c === last) return; last = c; stop(); m.close(); onCode(c); };
+  const done = (code) => {
+    const c = String(code || '').trim(); if (!c) return;
+    if (!cont) { if (c === last) return; last = c; beep(); stop(); m.close(); onCode(c); return; }
+    const now = Date.now(); if (c === last && now - lastAt < 2200) return;
+    last = c; lastAt = now;
+    const r = onCode(c) || { ok: true, text: c };
+    if (r.ok === false) { beep(320, 0.3); } else { beep(); count += 1; }
+    log.unshift(r); if (log.length > 4) log.pop();
+    const box = m.el.querySelector('.scan-box'); if (box) { box.classList.remove('hit', 'miss'); void box.offsetWidth; box.classList.add(r.ok === false ? 'miss' : 'hit'); }
+    const lg = m.el.querySelector('#slog');
+    if (lg) lg.innerHTML = (r.total ? `<div class="scan-total">${esc(r.total)}</div>` : '') + log.map((x) => `<div class="scan-item ${x.ok === false ? 'bad' : ''}">${esc(x.text)}</div>`).join('');
+    const dn = m.el.querySelector('#sdone'); if (dn && count) dn.textContent = L('সম্পন্ন', 'Done') + ' (' + count + ')';
+  };
   const man = m.el.querySelector('#sman');
-  m.el.querySelector('#sok').onclick = () => done(man.value);
-  man.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(man.value); } });
+  m.el.querySelector('#sok').onclick = () => { done(man.value); if (cont) man.value = ''; };
+  man.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(man.value); if (cont) man.value = ''; } });
   const msg = m.el.querySelector('#smsg');
   (async () => {
     if (!('BarcodeDetector' in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.textContent = L('এই ব্রাউজারে ক্যামেরা স্ক্যান চলে না। কোড টাইপ করুন বা স্ক্যানার ব্যবহার করুন। (Chrome ব্যবহার করুন)', 'Camera scan is not supported in this browser. Type the code or use a scanner. (Try Chrome)'); return; }
@@ -226,7 +251,7 @@ export function scanBarcode(onCode) {
       msg.textContent = L('বারকোড ক্যামেরার সামনে ধরুন', 'Hold the barcode in front of the camera');
       const tick = async () => {
         if (stopped) return;
-        try { const r = await det.detect(v); if (r && r.length) { done(r[0].rawValue); return; } } catch (e) { /* frame not ready */ }
+        try { const r = await det.detect(v); if (r && r.length) { done(r[0].rawValue); if (!cont) return; } } catch (e) { /* frame not ready */ }
         setTimeout(tick, 150);
       };
       tick();
@@ -234,7 +259,7 @@ export function scanBarcode(onCode) {
   })();
   return m;
 }
-export const bindScan = (root, onCode) => root.querySelectorAll('[data-scan]').forEach((b) => b.addEventListener('click', () => scanBarcode(onCode || (() => {}))));
+export const bindScan = (root, onCode, opt) => root.querySelectorAll('[data-scan]').forEach((b) => b.addEventListener('click', () => scanBarcode(onCode || (() => {}), opt)));
 
 // ---------- shared links & the signed-in user's Google photo ----------
 export const LINKS = {
