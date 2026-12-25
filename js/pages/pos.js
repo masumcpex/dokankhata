@@ -112,7 +112,15 @@ export async function render(ctx) {
     const r = await confirmBox({ title: L('অজানা বারকোড', 'Unknown barcode'), message: L(`${code} কোডের কোনো পণ্য নেই। নতুন পণ্য হিসেবে যোগ করবেন?`, `No product has code ${code}. Register it as a new product?`) });
     if (r.ok) location.hash = '#/products?new=1&barcode=' + encodeURIComponent(code);
   };
-  bindScan(el, (code) => { if (!byCode(code)) unknown(code); });
+  let lastUnknown = null;
+  const scanOne = (code) => {
+    const c = String(code).trim(); const p = products.find((x) => x.barcode === c);
+    if (!p) { lastUnknown = c; return { ok: false, text: L('অচেনা বারকোড: ', 'Unknown barcode: ') + c }; }
+    add(p.id); const l = st.cart.find((x) => x.id === p.id);
+    return { ok: true, text: `${p.name} × ${qtyf(l.qty)}`, total: `${L('কার্টে', 'Cart')} ${st.cart.length} · ${money(calc().total)}` };
+  };
+  bindScan(el, scanOne, { continuous: true, onEnd: () => { const c = lastUnknown; lastUnknown = null; if (c) unknown(c); } });
+  if (/[?&]scan=1/.test(location.hash)) { history.replaceState(null, '', '#/pos'); const sb = el.querySelector('[data-scan]'); if (sb) setTimeout(() => sb.click(), 150); }
   $('#q', el).addEventListener('keydown', (e) => { if (e.key === 'Enter') { const v = e.target.value.trim(); if (v && byCode(v)) { e.target.value = ''; st.q = ''; drawGrid(); } } });
   $('#q', el).oninput = debounce((e) => { st.q = e.target.value; drawGrid(); }, 120);
   on(el, 'click', '#cats .chip', (e, b) => { st.cat = b.dataset.c; $$('#cats .chip', el).forEach((x) => x.classList.toggle('on', x === b)); drawGrid(); });
