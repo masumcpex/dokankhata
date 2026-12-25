@@ -155,6 +155,7 @@ export async function render(ctx) {
     const bk = Object.fromEntries(books.map((b) => [b.id, b.number]));
     downloadCSV('credit-book.csv', [['book', 'name', 'phone', 'foreman', 'total_purchase', 'total_paid', 'due'], ...customers.map((c) => [bk[c.book_id] || '', c.name, c.phone || '', c.foreman_name || '', c.total_purchase, c.total_paid, c.balance])]);
   };
+  if (qs.get('new') === '1' && can('customerNew')) openCustomerForm({ onSaved: reload });
   if (qs.get('pay') === '1') {
     const c = await pickCustomer({ customers: customers.filter((x) => x.balance > 0), books });
     if (c) openPayment({ customer: c, onDone: reload });

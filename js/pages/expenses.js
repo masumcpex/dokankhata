@@ -41,6 +41,7 @@ export async function render(ctx) {
       }); $('#es', mm).onclick = (e) => save(e.currentTarget); $('#ef', mm).onsubmit = (e) => { e.preventDefault(); save($('#es', mm)); }; } });
   };
   const nb = $('#new', el); if (nb) nb.onclick = () => form(null);
+  if (/[?&]new=1/.test(location.hash) && nb) form(null);
   on(el, 'click', '[data-edit]', (e, b) => form(rows.find((r) => r.id === b.dataset.edit)));
   on(el, 'click', '[data-void]', async (e, b) => {
     const r = await confirmBox({ title: L('খরচ বাতিল করবেন?', 'Cancel this expense?'), message: L('এটি হিসাব থেকে বাদ যাবে, তবে অডিট রেকর্ডে থাকবে।', 'It will be excluded from totals but kept in the audit history.'), danger: true, reason: true, confirmText: L('বাতিল করুন', 'Cancel expense') });
