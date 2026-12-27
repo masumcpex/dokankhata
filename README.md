@@ -1,90 +1,208 @@
-# CPEX Shop — সেটআপ গাইড (বাংলা)
+<div align="center">
 
-মালয়েশিয়ার কনস্ট্রাকশন সাইটের বাংলা ক্যান্টিন/দোকানের জন্য (মুদ্রা: RM, সময়: Asia/Kuala_Lumpur)। বিক্রি, স্টক, কেনাকাটা, বাকি খাতা ও কাস্টমার পোর্টাল। অনেক দোকান একই সাইটে আলাদা ও সুরক্ষিতভাবে চলে।
-**ফ্রিতে চলে:** ওয়েবসাইট GitHub Pages-এ, ডাটাবেস ও লগইন Supabase Free-তে।
+# CPEX Shop
 
-## আগেই সাইট চালু করে থাকলে (আপডেট ১)
-1. Supabase → **SQL Editor → New query** → `supabase/update-1-access-codes.sql` ফাইলের পুরো লেখা পেস্ট করে **Run**। (আবার চালালেও ক্ষতি নেই; যারা আগে দোকান খুলেছেন তারা অনুমোদিত থাকবেন।)
-2. নতুন ফাইলগুলো GitHub-এ আপলোড করুন (পুরনোগুলো বদলে যাবে)। ১-২ মিনিট পর সাইট নতুন হবে। ফোনে আগের ভার্সন দেখালে একবার রিলোড করুন।
-3. নিজেকে সুপার অ্যাডমিন করুন (নিচে ধাপ ৬), তারপর সাইটের "সুপার অ্যাডমিন" মেনু থেকে কোড বানান।
+**Multi-shop business and canteen management, built for Bangla-speaking shopkeepers.**
+Point of sale, stock, credit book and a read-only customer portal. Installable on any phone.
 
-## বুক = কাস্টমার
-- "বাকি খাতা" পেজে **নতুন বুক** চাপলে নাম ও মোবাইল (বাধ্যতামূলক) আর ফোরম্যানের নাম ও নম্বর (ঐচ্ছিক) দিতে হয়। বুক নম্বর নিজে বসে: সবচেয়ে ছোট খালি নম্বর। কেউ মুছে গেলে তার নম্বর খালি হয়ে পরেরজন পায়।
-- সার্চ বক্সে বুক নম্বর (যেমন 12) বা নাম লিখলেই পাবেন, স্ক্রল করতে হয় না।
-- Supabase-এ `supabase/update-1-access-codes.sql` আবার একবার Run করুন (এতে নতুন অংশ যোগ হয়েছে, আবার চালালেও ক্ষতি নেই)।
+[Live demo](https://masumcpex.github.io/dokankhata/) · [Setup](#quick-start) · [Upgrading](#upgrading-an-existing-database) · [Security](#security-model) · [বাংলা গাইড](#বাংলা-সংক্ষিপ্ত-গাইড)
 
-## গোপন কোড কীভাবে কাজ করে
-- কোড ছাড়া কেউ দোকান খুলতে পারে না। কোড **একবারই** চলে। চাইলে নির্দিষ্ট Gmail-এর জন্য বেঁধে দিতে পারেন, মেয়াদও দিতে পারেন।
-- কোড দিলে ওই ইমেইল স্থায়ীভাবে অনুমোদিত। আবার কোড লাগে না।
-- ৫ বার ভুল কোড দিলে ১৫ মিনিট আটকে যায়।
-- প্রতি অ্যাকাউন্টে একটাই দোকান। কর্মচারীকে মালিক ইনভাইট করলে তার কোড লাগে না, কিন্তু সে দোকান খুলতে পারে না।
-- সাইটে কোডের শুধু শেষ ৪ অক্ষর থাকে (হ্যাশ করা)। কোড বানানোর সময়ই পুরোটা কপি করে নিন।
+![PWA](https://img.shields.io/badge/PWA-installable-d6b27a?style=flat-square&labelColor=151516)
+![Stack](https://img.shields.io/badge/stack-vanilla%20JS%20%2B%20Supabase-d6b27a?style=flat-square&labelColor=151516)
+![Build](https://img.shields.io/badge/build%20step-none-d6b27a?style=flat-square&labelColor=151516)
+![Hosting](https://img.shields.io/badge/hosting-free-d6b27a?style=flat-square&labelColor=151516)
 
-## ১. Supabase প্রজেক্ট বানান (৫ মিনিট)
-1. https://supabase.com এ সাইন আপ করে **New project** খুলুন (নাম: dokankhata, Region: Singapore, একটি শক্ত Database Password দিন)।
-2. বাম মেনু **SQL Editor → New query**। `supabase/schema.sql` ফাইলের **পুরো লেখা** পেস্ট করে **Run** চাপুন। "Success" দেখাতে হবে।
-3. আবার New query। `supabase/storage.sql` এর পুরো লেখা পেস্ট করে **Run** (ছবি রাখার জন্য)।
+<img src="docs/preview.png" alt="CPEX Shop dashboard in dark and light mode, and the customer portal" width="100%">
 
-## ২. ওয়েবসাইটকে ডাটাবেসের সাথে যুক্ত করুন
-Supabase → **Project Settings → API**। দুটি জিনিস কপি করুন:
-- **Project URL**
-- **anon public** key
+<sub>Dashboard (dark and light) and the customer portal. Screenshots use demo data.</sub>
 
-`js/config.js` খুলে বসান:
+</div>
+
+---
+
+## Overview
+
+CPEX Shop replaces the paper ledger of a small shop or site canteen. It was designed for canteens on construction sites in Malaysia, where most sales are on credit and every customer has a numbered "book". It runs entirely in the browser, stores data in Supabase, and costs nothing to host on a small scale.
+
+| | |
+|---|---|
+| **Currency** | RM (configurable per deployment) |
+| **Languages** | Bangla and English, switchable at any time |
+| **Themes** | Dark (default) and light, remembered per device |
+| **Platforms** | Android, iPhone and desktop, installable as a PWA |
+
+## Features
+
+**Sales and POS**
+- Barcode scanning with the phone camera. The scanner stays open, so a whole basket scans in one go, with a beep and haptic feedback on every read.
+- Cash, online banking or QR, and credit sales, including split payments.
+- Fresh-market items that skip stock counting. Unknown barcodes can be registered on the spot.
+- Printable bills, which can also be saved as PDF from the print dialog.
+
+**Products and stock**
+- Categories, photos, barcodes, custom units, minimum stock levels and low-stock alerts.
+- Stock in, stock out and recount, each with a reason and an audit trail.
+- CSV import and export.
+
+**Credit book (Baki Khata)**
+- One numbered book per customer, assigned automatically from the smallest free number.
+- Quick daily entry with a calculator keypad, payments received, opening balances, undo and voiding.
+- Customer profile with a full ledger, bill details, running balance, statement print and CSV export.
+
+**Customer portal**
+- A customer sees only their own account: balance, dated bills with items, payments, and their own purchase trend (today against yesterday, this month against the same days last month).
+- Sign in with Google using a one-tap invite link that is valid for 24 hours and works once. Afterwards the customer signs in with Google alone.
+- Strictly read-only, enforced by the database. The shopkeeper can revoke access at any time.
+
+**Dashboard and reports**
+- Sales, collections, outstanding credit, expenses, profit and low-stock alerts, with real day-over-day comparison.
+- Sales by day, week and month, by category and by payment method, plus top sellers and recent activity.
+
+**Multi-shop and team**
+- Many independent shops on one deployment, each fully isolated.
+- Roles: owner, manager, staff and viewer. Cost prices and profit are hidden from roles that should not see them.
+- Super-admin console for issuing one-time shop invitation codes.
+
+## Accounting rules
+
+The numbers are consistent everywhere because they come from one set of rules.
+
+- **Today's sales** = cash sales + new credit sales.
+- Money collected against old credit is **never** counted as sales. It reduces what a customer owes.
+- An **opening balance** only increases what a customer owes. It is not a sale, a bill or a purchase.
+- **Current due** = opening balance + credit purchases − payments received − valid adjustments.
+- Bills and ledger entries are **never deleted**, only voided with a reason. Deleting a customer deactivates them and clears their due from the totals.
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| Front end | HTML, CSS and vanilla JavaScript (ES modules), hash router, service worker. No bundler and no build step. |
+| Back end | Supabase: PostgreSQL, Row Level Security, SQL functions (RPC), Auth and Storage |
+| Hosting | GitHub Pages, or any static host |
+| Auth | Email and password, Google OAuth |
+
+## Quick start
+
+> Everything below uses free tiers. You need a Supabase account and a GitHub account.
+
+### 1. Create the database
+
+1. Create a project at [supabase.com](https://supabase.com) (region: Singapore is closest to Malaysia).
+2. In **SQL Editor**, run `supabase/schema.sql` in full.
+3. Run `supabase/storage.sql` (image storage).
+
+### 2. Connect the site
+
+In **Project Settings → API** copy the **Project URL** and the **anon public** key into `js/config.js`:
+
 ```js
 SUPABASE_URL: "https://xxxx.supabase.co",
 SUPABASE_ANON_KEY: "eyJhbGciOi...",
 ```
-> ⚠️ শুধু **anon** key বসাবেন। **service_role** key কখনো GitHub-এ দেবেন না।
 
-## ৩. লগইন সেটিংস (Authentication)
-Supabase → **Authentication**:
-- **Providers → Email:** চালু রাখুন, **Confirm email = ON** (কর্মচারী যোগ করার নিরাপত্তার জন্য জরুরি)।
-- **URL Configuration:** *Site URL* ও *Redirect URLs* এ আপনার সাইটের ঠিকানা দিন, যেমন `https://আপনার-নাম.github.io/dokankhata/`
-- **Google লগইন (ঐচ্ছিক):** Providers → Google চালু করে Google Cloud Console থেকে Client ID/Secret বসান। Google-এ দেওয়া "Authorized redirect URI" হবে Supabase-এর দেখানো callback URL।
+> Use the **anon** key only. Never publish the `service_role` key.
 
-## ৪. GitHub Pages-এ তুলুন (ফ্রি)
-1. GitHub-এ নতুন repository (যেমন `dokankhata`) বানান, এই ফোল্ডারের সব ফাইল আপলোড করুন (`tests` ফোল্ডার না দিলেও চলবে)।
-2. Repository → **Settings → Pages → Branch: main / root → Save**।
-3. ১-২ মিনিট পর `https://আপনার-নাম.github.io/dokankhata/` এ সাইট চালু।
-4. মোবাইলে Chrome-এ খুলে **"Add to Home screen"** দিন — অ্যাপের মতো চলবে (PWA)।
+### 3. Configure sign-in
 
-## ৫. প্রথম ব্যবহার
-সাইটে **অ্যাকাউন্ট খুলুন → ইমেইল যাচাই → গোপন কোড দিন → দোকানের নাম দিন**। (অ্যাডমিনকে কোড লাগে না।) তারপর:
-1. **পণ্য ও স্টক** → পণ্য যোগ (বা CSV ইমপোর্ট)
-2. **বাকি খাতা** → বুক ও কাস্টমার যোগ। **"দৈনিক এন্ট্রি"** মোডে নামের পাশের +২ / +৫ বাটনে ট্যাপ করলেই বাকি যোগ হয়
-3. **নতুন বিক্রি** → পণ্যে ট্যাপ, নগদ/বাকি, বিল তৈরি, প্রিন্ট/PDF
-4. **Settings** → লোগো, কভার, রং, বিল নম্বরের শুরু
+In **Authentication**:
 
-**কাস্টমারের নিজের পেজ:** কাস্টমারের পেজে "ব্যক্তিগত লিংক" আছে। WhatsApp-এ পাঠান; সে শুধু নিজের হিসাব দেখবে, কিছু বদলাতে পারবে না। লিংক হারালে/ফাঁস হলে "নতুন লিংক" চাপুন।
+- **Providers → Email:** enabled, with *Confirm email* on.
+- **URL Configuration:** set *Site URL* to your site address and add `https://<your-site>/**` to *Redirect URLs*.
+- **Providers → Google (optional but recommended):** create an OAuth client in Google Cloud Console (type *Web application*), add `https://<project-ref>.supabase.co/auth/v1/callback` as an authorised redirect URI, then paste the Client ID and Secret into Supabase. Add yourself as a test user while the consent screen is in testing.
 
-## ৬. সুপার অ্যাডমিন (আপনি, প্ল্যাটফর্মের মালিক)
-নিজে একবার সাইন আপ করে SQL Editor-এ চালান:
+### 4. Publish
+
+Upload the project to a GitHub repository, then **Settings → Pages → Branch: main / root**. The site goes live in a minute or two. On a phone, use **Add to Home screen** to install it.
+
+### 5. Become the platform admin
+
+Sign up once on the site, then run in the SQL Editor:
+
 ```sql
-insert into platform_admins(user_id) select id from auth.users where email = 'আপনার@ইমেইল';
+insert into platform_admins(user_id) select id from auth.users where email = 'you@example.com';
 ```
-মেনুতে "সুপার অ্যাডমিন" আসবে: দোকান সংখ্যা, **গোপন কোড বানানো/বাতিল**, অনুমোদিত ব্যবহারকারী (দোকানের ভেতরের ডাটা নয়)।
 
-## ৭. ব্যাকআপ (গুরুত্বপূর্ণ)
-- Supabase **Free প্ল্যানে অটো ব্যাকআপ নেই**। তাই মাসে অন্তত একবার **Settings → "সব তথ্য ডাউনলোড (CSV)"** চাপুন, ফাইলগুলো Google Drive-এ রাখুন।
-- ব্যবহারকারী বাড়লে Supabase **Pro ($25/মাস)** নিলে দৈনিক ব্যাকআপ পাবেন।
-- সাইটের কোড বদলালে বা নতুন ডিজাইন দিলে ডাটাবেসের হিসাব নষ্ট হয় না — ডাটা Supabase-এ থাকে, GitHub-এ নয়।
-- ১ সপ্তাহ কেউ না ঢুকলে Free প্রজেক্ট "pause" হয়; Dashboard থেকে Restore করলেই চালু।
+A **Super Admin** entry appears in the menu. From there you create one-time invitation codes. A new shop owner enters a code once, and their email is approved permanently.
 
-## ৮. নিরাপত্তা কীভাবে কাজ করে
-- প্রতিটি টেবিলে `shop_id` আছে; **Row Level Security** দিয়ে ডাটাবেসই নিশ্চিত করে এক দোকান অন্যের তথ্য দেখতে পারবে না (শুধু UI লুকিয়ে নয়)।
-- স্টক, বাকির ব্যালেন্স, বিল নম্বর সরাসরি বদলানো যায় না; শুধু যাচাই-করা ফাংশন দিয়ে বদলায়।
-- বিল/কেনাকাটা/বাকি এন্ট্রি **মোছা যায় না**, শুধু কারণসহ **বাতিল** হয়; সব পরিবর্তন অ্যাক্টিভিটি লগে জমা থাকে এবং লগ বদলানো যায় না।
-- Role: মালিক, ম্যানেজার, কর্মচারী, দর্শক। কাস্টমার = ব্যক্তিগত লিংক (read-only)।
+## Upgrading an existing database
 
-## ৯. এখনো যা নেই (পরের ধাপ)
-- দোকানের নাম/লোগো/ছবি প্রতিটি মালিক নিজে সাজাতে পারেন (সেটিংস)।
-- **বারকোড স্ক্যান** (বাটন আছে, চাপলে "শীঘ্রই আসছে" দেখায়)।
-- CSV থেকে **পূর্ণ Restore** (এখন শুধু পণ্য ইমপোর্ট আছে; এক্সপোর্ট পূর্ণ)।
-- কাস্টমারের Google/OTP লগইন (এখন ব্যক্তিগত লিংক)।
-- কর্মচারীর কাছ থেকে ক্রয়মূল্য ডাটাবেস-স্তরে লুকানো (এখন UI-তে লুকানো)।
-- অফলাইনে বিক্রি (ইন্টারনেট ছাড়া সেভ হয় না)।
-- Google Play অ্যাপ (পরে এই কোড থেকেই Capacitor/TWA দিয়ে হবে)।
+If your database was created before these features existed, run the files in this order, each one in full in the SQL Editor:
 
-## ফোল্ডার
-`index.html` অ্যাপ · `portal.html` কাস্টমার পেজ · `js/` কোড · `js/pages/` প্রতিটি পেজ · `css/app.css` ডিজাইন · `supabase/` ডাটাবেস · `tests/` ডেভেলপারদের জন্য পরীক্ষা
+1. `supabase/update.sql` (recreates all functions and policies; safe to run more than once)
+2. `supabase/patch-v5.sql`: cash and online entries, daily quick entry
+3. `supabase/patch-v6.sql`: opening balances, audit report, backups of affected tables
+4. `supabase/patch-v7.sql`: product barcodes
+5. `supabase/patch-v8.sql`: fresh-market items, split payments, top sellers
+6. `supabase/patch-v9.sql`: customer Google portal and access codes
+7. `supabase/patch-v10.sql`: give a customer access by Gmail
+8. `supabase/patch-v11.sql`: master product catalog
+9. `supabase/patch-v12.sql`: delete catalog products for good
+
+To check that it worked:
+
+```sql
+select proname from pg_proc where proname in ('adjust_stock','cust_redeem','add_opening_balance','create_sale');
+```
+
+Four rows should come back. Upload the matching front-end files afterwards and hard-refresh the app.
+
+## Security model
+
+- Every table carries a `shop_id`, and **Row Level Security** makes the database itself enforce shop isolation. The front end is not trusted.
+- Stock, balances and invoice numbers can only change through `SECURITY DEFINER` functions that validate the caller's role.
+- Customer access is granted only through single-use, 24-hour codes. Redeeming is atomic. A Gmail account can link to a book once, a book to one Gmail, and five wrong attempts in 15 minutes lock the user out.
+- The customer portal reads through functions that return only that customer's data. Customers have no direct table access.
+- Shop invitation codes are stored hashed.
+- Uploaded photos are compressed in the browser before they reach storage.
+
+## Backups
+
+- Supabase Free has no automatic backups. Download a CSV export at least once a month from **Settings**, or move to Pro for daily backups.
+- Free projects pause after a week of inactivity. Restore them from the Supabase dashboard.
+
+## Project structure
+
+```
+index.html            application shell
+portal.html           standalone read-only customer page (personal link)
+css/app.css           design system, dark and light themes
+js/app.js             boot, routing, sign-in, customer home
+js/state.js           state, theme, brand colour
+js/ui.js              shared components, barcode scanner
+js/pages/*.js         one module per screen
+js/portal.js          customer portal
+supabase/             schema, storage policies and upgrade patches
+tests/                database and browser test suites
+```
+
+## Roadmap
+
+- Full restore from CSV (export is complete; only product import exists today).
+- Hiding cost prices at the database level for staff roles (currently hidden in the interface).
+- Offline selling.
+- Google Play release, wrapping this same PWA.
+- Server-generated PDF statements (printing from the browser works today).
+
+## Contact
+
+Questions and feedback: [masumcpex.com](https://masumcpex.com/#contact)
+
+---
+
+## বাংলা সংক্ষিপ্ত গাইড
+
+**CPEX Shop** মালয়েশিয়ার কনস্ট্রাকশন সাইটের বাংলা ক্যান্টিন ও দোকানের জন্য বানানো। বিক্রি, স্টক, বাকি খাতা ও কাস্টমারের নিজের হিসাব দেখার পেজ, সবই এক অ্যাপে। ওয়েবসাইট GitHub Pages-এ আর ডাটাবেস ও লগইন Supabase Free-তে, তাই খরচ নেই।
+
+**চালু করার ধাপ:**
+1. Supabase-এ প্রজেক্ট খুলে SQL Editor-এ `supabase/schema.sql` ও `supabase/storage.sql` Run করুন।
+2. `js/config.js`-এ Project URL ও **anon** key বসান (service_role key কখনও নয়)।
+3. Authentication-এ Site URL ও Redirect URL দিন, আর Google লগইন চালু করুন।
+4. GitHub-এ সব ফাইল আপলোড করে Settings → Pages চালু করুন।
+5. নিজে সাইন আপ করে নিজেকে সুপার অ্যাডমিন করুন (উপরের ধাপ ৫), তারপর গোপন কোড বানিয়ে দোকানদারদের দিন।
+
+**কাস্টমারের হিসাব:** কাস্টমার প্রোফাইলের ⋮ মেনু থেকে "Google কোড" চাপলে WhatsApp-এ একটা লিংক যায়। কাস্টমার লিংকে চেপে Google দিয়ে ঢুকলেই নিজের হিসাব দেখে, কিছু বদলাতে পারে না। লিংক ২৪ ঘণ্টা ও একবারের।
+
+**পুরোনো ডাটাবেস আপডেট:** উপরের "Upgrading" অংশের ক্রম মেনে `update.sql`, তারপর `patch-v5` থেকে `patch-v11` পর্যন্ত একটার পর একটা Run করুন।
+
+**ব্যাকআপ:** Free প্ল্যানে অটো ব্যাকআপ নেই, তাই মাসে অন্তত একবার সেটিংস থেকে CSV নামিয়ে রাখুন।
