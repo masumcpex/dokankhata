@@ -1,5 +1,5 @@
 import { S, L, can } from '../state.js';
-import { scanButton, bindScan, html, raw, icon, money, nf, qtyf, unitName, toNum, r2, on, $, $$, debounce, toast, busy, emptyState, bookNo, avatar, confirmBox } from '../ui.js';
+import { scanButton, bindScan, html, raw, icon, money, nf, qtyf, unitName, toNum, r2, on, $, $$, debounce, toast, busy, emptyState, bookNo, avatar, confirmBox, openModal } from '../ui.js';
 import { run, rpc } from '../api.js';
 import { pickCustomer, openCustomerForm } from '../forms.js';
 
@@ -109,6 +109,22 @@ export async function render(ctx) {
   };
   const unknown = async (code) => {
     if (!can('product')) return toast(L('এই বারকোডের পণ্য নেই: ', 'No product with this barcode: ') + code, { type: 'err' });
+    let cp = null; try { cp = await rpc('cat_find', { p_shop: S.shop.id, p_barcode: code }); } catch (e) { /* */ }
+    if (cp) {
+      const m = openModal({ title: L('ক্যাটালগে আছে', 'Found in catalog'), body: html`<div class="stack" style="gap:12px"><div class="row">${cp.photo_url ? html`<span class="avatar sm"><img src="${cp.photo_url}" alt=""></span>` : ''}<div><b>${cp.name}</b><div class="muted xs">${unitName(cp.unit)} · ${cp.barcode}</div></div></div>
+        <div class="form-grid"><div class="field"><label>${L('বিক্রয়মূল্য', 'Selling price')} *</label><input class="input lg" id="cps" inputmode="decimal" placeholder="0"></div><div class="field"><label>${L('স্টক (ঐচ্ছিক)', 'Stock (optional)')}</label><input class="input lg" id="cpk" inputmode="decimal" placeholder="0"></div></div><div class="err-box hidden" id="cpe"></div></div>`,
+        footer: html`<button class="btn btn-outline" data-close>${L('বাতিল', 'Cancel')}</button><button class="btn btn-primary" id="cpg">${L('যোগ করে বিলে নিন', 'Add & put in bill')}</button>`,
+        onMount: (mm) => { $('#cps', mm).focus(); $('#cpg', mm).onclick = (ev) => busy(ev.currentTarget, async () => {
+          const price = toNum($('#cps', mm).value); const er = $('#cpe', mm);
+          if (!(price > 0)) { er.textContent = L('দাম লিখুন', 'Enter the price'); er.classList.remove('hidden'); return; }
+          try {
+            await rpc('cat_add', { p_shop: S.shop.id, p_items: [{ id: cp.id, sell_price: price, stock: toNum($('#cpk', mm).value) }] });
+            const np = (await run(S.sb.from('products').select('id,name,photo_url,unit,sell_price,buy_price,stock,min_stock,category_id,barcode,is_quick,track_stock').eq('shop_id', S.shop.id).eq('barcode', cp.barcode))).at(0);
+            m.close(); if (np) { products.push(np); add(np.id); toast(np.name + ' +1', { type: 'ok' }); }
+          } catch (e) { er.textContent = e.message; er.classList.remove('hidden'); }
+        }); } });
+      return;
+    }
     const r = await confirmBox({ title: L('অজানা বারকোড', 'Unknown barcode'), message: L(`${code} কোডের কোনো পণ্য নেই। নতুন পণ্য হিসেবে যোগ করবেন?`, `No product has code ${code}. Register it as a new product?`) });
     if (r.ok) location.hash = '#/products?new=1&barcode=' + encodeURIComponent(code);
   };
