@@ -8,6 +8,8 @@ const root = document.getElementById('app');
 
 // ------------------------------------------------------------------ boot ----
 async function boot() {
+  const jm = /^#\/join\?c=([A-Za-z0-9-]{8,20})/.exec(location.hash);
+  if (jm) { try { localStorage.setItem('dk_join', jm[1].toUpperCase()); } catch (e) { /* storage blocked */ } history.replaceState(null, '', location.pathname + location.search); }
   setLang(S.lang); setTheme(S.theme);
   if (!isConfigured()) return renderSetup();
   root.innerHTML = loadingBox().toString();
@@ -30,7 +32,16 @@ async function start(user) {
     const a = await S.sb.rpc('is_platform_admin');
     S.isAdmin = a.data === true;
   } catch (e) { toast(explain(e), { type: 'err' }); }
+  const jc = localStorage.getItem('dk_join');
+  if (jc) localStorage.removeItem('dk_join');
+  if (jc && (S.shops.length || S.isAdmin)) toast(L('এই Gmail দিয়ে দোকান আছে, তাই কাস্টমার লিংক ব্যবহার হয়নি। কাস্টমার হিসাবের জন্য অন্য Gmail ব্যবহার করুন।', 'This Gmail already has a shop, so the customer link was not used. Use a different Gmail for a customer account.'), { type: 'err' });
   if (!S.shops.length && !S.isAdmin) {
+    if (jc) {
+      try {
+        const rc = (await S.sb.rpc('cust_redeem', { p_code: jc })).data;
+        if (rc !== 'ok') toast(rc === 'taken' ? L('এই বুক আগেই অন্য Gmail-এর সাথে যুক্ত। দোকানদারকে জানান।', 'This book is already linked to another Gmail. Tell the shopkeeper.') : rc === 'locked' ? L('অনেকবার ভুল হয়েছে। কিছুক্ষণ পর চেষ্টা করুন।', 'Too many attempts. Try again later.') : L('লিংকটি ভুল বা মেয়াদ শেষ। দোকানদারের কাছে নতুন লিংক চান।', 'This link is wrong or expired. Ask the shopkeeper for a new one.'), { type: 'err' });
+      } catch (e) { toast(explain(e), { type: 'err' }); }
+    }
     try { const ca = (await S.sb.rpc('cust_my_accounts')).data; if (ca && ca.length) return renderCustomerHome(ca); } catch (e) { /* */ }
     let acc = null; try { acc = (await S.sb.rpc('my_access')).data; } catch (e) { /* */ }
     return acc && acc.can_create ? renderOnboarding(true) : renderGate();
@@ -79,9 +90,11 @@ function authShell(inner) {
 
 function renderAuth(mode = 'in') {
   const up = mode === 'up';
+  const joining = !!localStorage.getItem('dk_join');
   authShell(html`
     <div><h1 class="auth2-h">${up ? L('নতুন অ্যাকাউন্ট', 'Create account') : L('স্বাগতম!', 'Welcome Back!')}</h1>
     <p class="muted" style="margin:4px 0 0">${up ? L('অ্যাকাউন্ট খোলার পর দোকান খুলতে অ্যাডমিনের দেওয়া গোপন কোড লাগবে।', 'After signing up you need the secret code from the admin to open a shop.') : L('আপনার দোকানের বিক্রি, স্টক ও বাকি খাতা সামলাতে সাইন ইন করুন।', 'Sign in to manage your shop sales, stock and credit book.')}</p></div>
+    ${joining ? html`<div class="info-box">${L('কাস্টমার হিসাব দেখতে নিচের "Google" বোতাম দিয়ে নিজের Gmail বেছে নিন। কোড নিজে থেকে বসে যাবে।', 'To see your account, tap the Google button below and pick your Gmail. The code is applied automatically.')}</div>` : ''}
     <form id="f" class="stack" style="gap:14px" novalidate>
       ${up ? html`<div class="field"><label for="nm">${L('আপনার নাম', 'Your name')}</label><input id="nm" class="input" autocomplete="name" required></div>` : ''}
       <div class="field"><label for="em">${L('ইমেইল', 'Email Address')}</label><input id="em" type="email" class="input" autocomplete="email" inputmode="email" placeholder="you@gmail.com" required></div>
