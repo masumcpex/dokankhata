@@ -42,6 +42,7 @@ async function start(user) {
         if (rc !== 'ok') toast(rc === 'taken' ? L('এই বুক আগেই অন্য Gmail-এর সাথে যুক্ত। দোকানদারকে জানান।', 'This book is already linked to another Gmail. Tell the shopkeeper.') : rc === 'locked' ? L('অনেকবার ভুল হয়েছে। কিছুক্ষণ পর চেষ্টা করুন।', 'Too many attempts. Try again later.') : L('লিংকটি ভুল বা মেয়াদ শেষ। দোকানদারের কাছে নতুন লিংক চান।', 'This link is wrong or expired. Ask the shopkeeper for a new one.'), { type: 'err' });
       } catch (e) { toast(explain(e), { type: 'err' }); }
     }
+    try { await S.sb.rpc('cust_claim_invites'); } catch (e) { /* */ }
     try { const ca = (await S.sb.rpc('cust_my_accounts')).data; if (ca && ca.length) return renderCustomerHome(ca); } catch (e) { /* */ }
     let acc = null; try { acc = (await S.sb.rpc('my_access')).data; } catch (e) { /* */ }
     return acc && acc.can_create ? renderOnboarding(true) : renderGate();
@@ -334,8 +335,10 @@ const PAGES = {
   settings: () => import('./pages/settings.js'),
   faq: () => import('./pages/faq.js'),
   admin: () => import('./pages/admin.js'),
+  mastercat: () => import('./pages/catalog.js').then((m) => ({ render: m.renderAdmin })),
+  catalog: () => import('./pages/catalog.js').then((m) => ({ render: m.renderPick })),
 };
-const GUARD = { pos: 'sell', purchases: 'purchase', reports: 'report', team: 'team', activity: 'audit', settings: 'settings' };
+const GUARD = { catalog: 'product', pos: 'sell', purchases: 'purchase', reports: 'report', team: 'team', activity: 'audit', settings: 'settings' };
 let seq = 0, cleanup = null;
 
 export async function route() {
@@ -350,8 +353,8 @@ export async function route() {
   const old = $('#page'); if (!old) return;
   const el = old.cloneNode(false); old.replaceWith(el);
   window.scrollTo(0, 0);
-  if (page !== 'admin' && !S.shop) { el.innerHTML = emptyState('store', L('কোনো দোকান নেই', 'No shop yet')).toString(); return; }
-  if ((GUARD[page] && !can(GUARD[page])) || (page === 'admin' && !S.isAdmin)) {
+  if (page !== 'admin' && page !== 'mastercat' && !S.shop) { el.innerHTML = emptyState('store', L('কোনো দোকান নেই', 'No shop yet')).toString(); return; }
+  if ((GUARD[page] && !can(GUARD[page])) || ((page === 'admin' || page === 'mastercat') && !S.isAdmin)) {
     el.innerHTML = emptyState('shield', L('এই পেজ দেখার অনুমতি নেই', 'You do not have access to this page')).toString(); setTitle(''); return;
   }
   el.innerHTML = loadingBox().toString();
