@@ -2,6 +2,7 @@ import { S, L, can } from '../state.js';
 import { html, icon, money, nf, qtyf, unitName, fdate, todayStr, addDays, monthStart, on, $, $$, toast, emptyState, downloadCSV } from '../ui.js';
 import { run, rpc, fetchAll } from '../api.js';
 import { barChart, donut } from '../charts.js';
+import { printDoc, pdStats } from '../printdoc.js';
 
 export async function render(ctx) {
   const { el } = ctx; ctx.title(L('রিপোর্ট', 'Reports'));
@@ -13,14 +14,14 @@ export async function render(ctx) {
       <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><div class="field"><label>${L('শুরু', 'From')}</label><input type="date" class="input" id="f-from" value="${f.from}"></div><div class="field"><label>${L('শেষ', 'To')}</label><input type="date" class="input" id="f-to" value="${f.to}"></div></div></div>
     <div id="out" class="stack print-area"></div></div>`.toString();
 
-  let token = 0;
+  let token = 0, cur = null;
   const load = async () => {
     const my = ++token; const out = $('#out', el);
     out.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
     try {
       const r = await rpc('report_summary', { p_shop: S.shop.id, p_from: f.from, p_to: f.to });
       if (my !== token || !ctx.alive()) return;
-      const p = { sales: 0, bills: 0, cash_sales: 0, credit_sales: 0, online_sales: 0, cogs: 0, purchases: 0, expenses: 0, collections: 0, new_due: 0, ...(r.period || {}) }; r.by_product = r.by_product || []; r.by_day = r.by_day || []; r.expense_by_category = r.expense_by_category || []; const profit = priv ? p.sales - p.cogs - p.expenses : null;
+      const p = { sales: 0, bills: 0, cash_sales: 0, credit_sales: 0, online_sales: 0, cogs: 0, purchases: 0, expenses: 0, collections: 0, new_due: 0, ...(r.period || {}) }; r.by_product = r.by_product || []; r.by_day = r.by_day || []; r.expense_by_category = r.expense_by_category || []; const profit = priv ? p.sales - p.cogs - p.expenses : null; cur = { p, profit };
       const dFmt = (d) => fdate(d);
       const pct = (v, t) => (t > 0 ? Math.max(0, Math.min(100, Math.round((Number(v) / Number(t)) * 100))) : 0);
       const hbar = (label, v, max, tone) => html`<div class="hbar"><div class="hbar-top"><span class="truncate">${label}</span><b>${money(v)}</b></div><div class="hbar-track"><i class="${tone}" style="width:${Math.max(Number(v) > 0 ? 3 : 0, pct(v, max))}%"></i></div></div>`;
@@ -68,6 +69,12 @@ export async function render(ctx) {
   on(el, 'click', '#pre .chip', (e, b) => { setPreset(b.dataset.p); if (b.dataset.p !== 'custom') load(); });
   const dateChange = () => { f.from = $('#f-from', el).value; f.to = $('#f-to', el).value; if (f.from && f.to && f.to >= f.from) { setPreset('custom'); load(); } };
   $('#f-from', el).onchange = dateChange; $('#f-to', el).onchange = dateChange;
-  $('#print', el).onclick = () => window.print();
+  $('#print', el).onclick = () => {
+    if (!cur) return window.print();
+    const { p, profit } = cur;
+    const stats = [{ k: L('মোট বিক্রি', 'Total sales'), v: money(p.sales), s: nf(p.bills, 0) + ' ' + L('বিল', 'bills') }, { k: L('খরচ', 'Expenses'), v: money(p.expenses) }, { k: L('বাকি সংগ্রহ', 'Collections'), v: money(p.collections) }, profit == null ? { k: L('নতুন বাকি', 'New credit'), v: money(p.new_due) } : { k: profit < 0 ? L('ক্ষতি', 'Loss') : L('আনুমানিক লাভ', 'Est. profit'), v: money(Math.abs(profit)) }];
+    const clone = $('#out', el).cloneNode(true); clone.querySelectorAll('.print-only, .no-print, .rep-hero').forEach((n) => n.remove());
+    printDoc({ label: L('ব্যবসার রিপোর্ট', 'Business report'), title: L('ব্যবসার রিপোর্ট', 'Business Report'), range: fdate(f.from) + ' — ' + fdate(f.to), party: L('দোকান', 'Shop'), partyName: S.shop.name, body: pdStats(stats) + '<div class="pd-rep">' + clone.innerHTML + '</div>' });
+  };
   load();
 }

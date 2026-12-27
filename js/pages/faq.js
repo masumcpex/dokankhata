@@ -1,5 +1,5 @@
 import { S, L } from '../state.js';
-import { html, icon, legalLinks, LINKS } from '../ui.js';
+import { mailto, html, icon, legalLinks, LINKS } from '../ui.js';
 
 const QA = () => [
   [L('আমার সব তথ্য কোথায় জমা থাকে?', 'Where is my data stored?'),
@@ -28,5 +28,5 @@ export async function render(ctx) {
   const { el } = ctx; ctx.title(L('সাহায্য ও প্রশ্নোত্তর', 'Help & FAQ'));
   el.innerHTML = html`<div class="stack" style="max-width:760px"><div class="page-head"><div><h1>${L('সাহায্য ও প্রশ্নোত্তর', 'Help & FAQ')}</h1><div class="sub">${L('সচরাচর জানতে চাওয়া প্রশ্ন', 'Frequently asked questions')}</div></div></div>
     <div class="card pad0 faq">${QA().map(([q, a]) => html`<details><summary><span>${q}</span>${icon('chevron')}</summary><p>${a}</p></details>`)}</div>
-    <div class="card stack" style="gap:8px"><b>${L('আরও সাহায্য লাগলে', 'Need more help?')}</b><a href="${LINKS.contact}" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600">${L('যোগাযোগ / সাপোর্টে যান', 'Contact / Support')}</a>${legalLinks()}</div></div>`.toString();
+    <div class="card stack" style="gap:8px"><b>${L('আরও সাহায্য লাগলে', 'Need more help?')}</b><a href="${LINKS.contact}" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600">${L('যোগাযোগ / সাপোর্টে যান', 'Contact / Support')}</a><span class="muted sm"><a href="${mailto('info@masumcpex.com', 'Help & FAQ')}" style="color:var(--brand)">info@masumcpex.com</a> · <a href="${mailto('contact@masumcpex.com', 'Help & FAQ')}" style="color:var(--brand)">contact@masumcpex.com</a></span>${legalLinks()}</div></div>`.toString();
 }
