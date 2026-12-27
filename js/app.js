@@ -1,6 +1,6 @@
 // App boot, authentication, shell (sidebar / top bar / bottom bar) and router
 import { S, L, setLang, setTheme, applyBrand, can, ROLE_LABEL } from './state.js';
-import { html, raw, icon, $, $$, on, toast, openModal, busy, avatar, loadingBox, emptyState, legalLinks, userPhoto, LINKS } from './ui.js';
+import { mailto, html, raw, icon, $, $$, on, toast, openModal, busy, avatar, loadingBox, emptyState, legalLinks, userPhoto, LINKS } from './ui.js';
 import { CONFIG } from './config.js';
 import { isConfigured, initClient, run, rpc, explain } from './api.js';
 
@@ -86,29 +86,39 @@ function renderSetup() {
 function authShell(inner) {
   root.innerHTML = html`<div class="auth2">
     <main class="auth2-card">${brandMark()}${inner}</main>
-    <footer class="auth2-foot">${legalLinks()}<span class="muted xs">© 2026 CPEX Shop</span></footer></div>`.toString();
+    <footer class="auth2-foot">${legalLinks()}<span class="muted xs"><a href="${mailto('info@masumcpex.com')}">info@masumcpex.com</a> · <a href="${mailto('contact@masumcpex.com')}">contact@masumcpex.com</a></span><span class="muted xs">© 2026 CPEX Shop</span></footer></div>`.toString();
 }
 
 function renderAuth(mode = 'in') {
   const up = mode === 'up';
   const joining = !!localStorage.getItem('dk_join');
+  const MAIL = '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
+  const LOCK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  const USER = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>';
+  const EYE = '<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   authShell(html`
-    <div><h1 class="auth2-h">${up ? L('নতুন অ্যাকাউন্ট', 'Create account') : L('স্বাগতম!', 'Welcome Back!')}</h1>
-    <p class="muted" style="margin:4px 0 0">${up ? L('অ্যাকাউন্ট খোলার পর দোকান খুলতে অ্যাডমিনের দেওয়া গোপন কোড লাগবে।', 'After signing up you need the secret code from the admin to open a shop.') : L('আপনার দোকানের বিক্রি, স্টক ও বাকি খাতা সামলাতে সাইন ইন করুন।', 'Sign in to manage your shop sales, stock and credit book.')}</p></div>
+    <div class="a2-tabs"><button type="button" class="${up ? '' : 'on'}" data-mode="in">${L('সাইন ইন', 'Sign In')}</button><button type="button" class="${up ? 'on' : ''}" data-mode="up">${L('রেজিস্টার', 'Register')}</button></div>
+    <div><h1 class="a2-h">${up ? L('অ্যাকাউন্ট খুলুন', 'Create Account') : L('স্বাগতম!', 'Welcome Back!')}</h1>
+    <p class="a2-sub">${up ? L('অ্যাকাউন্ট খোলার পর দোকান খুলতে অ্যাডমিনের দেওয়া গোপন কোড লাগবে।', 'After signing up you need the secret code from the admin to open a shop.') : L('আপনার দোকানের বিক্রি, স্টক ও বাকি খাতা সামলাতে সাইন ইন করুন।', 'Sign in to manage your shop sales, stock and credit book.')}</p></div>
     ${joining ? html`<div class="info-box">${L('কাস্টমার হিসাব দেখতে নিচের "Google" বোতাম দিয়ে নিজের Gmail বেছে নিন। কোড নিজে থেকে বসে যাবে।', 'To see your account, tap the Google button below and pick your Gmail. The code is applied automatically.')}</div>` : ''}
-    <form id="f" class="stack" style="gap:14px" novalidate>
-      ${up ? html`<div class="field"><label for="nm">${L('আপনার নাম', 'Your name')}</label><input id="nm" class="input" autocomplete="name" required></div>` : ''}
-      <div class="field"><label for="em">${L('ইমেইল', 'Email Address')}</label><input id="em" type="email" class="input" autocomplete="email" inputmode="email" placeholder="you@gmail.com" required></div>
-      <div class="field"><div class="row between"><label for="pw">${L('পাসওয়ার্ড', 'Password')}</label>${up ? '' : html`<button type="button" class="link-btn" id="forgot">${L('পাসওয়ার্ড ভুলে গেছেন?', 'Forgot Password?')}</button>`}</div><input id="pw" type="password" class="input" autocomplete="${up ? 'new-password' : 'current-password'}" minlength="6" required></div>
+    <form id="f" class="stack" style="gap:16px" novalidate>
+      ${up ? html`<div class="a2-field"><label for="nm">${L('আপনার নাম', 'Full Name')}</label><div class="a2-in">${raw(USER)}<input id="nm" autocomplete="name" placeholder="${L('আপনার নাম লিখুন', 'Enter your name')}" required></div></div>` : ''}
+      <div class="a2-field"><label for="em">${L('ইমেইল', 'Email Address')}</label><div class="a2-in">${raw(MAIL)}<input id="em" type="email" autocomplete="email" inputmode="email" placeholder="${L('আপনার ইমেইল লিখুন', 'Enter your email')}" required></div></div>
+      <div class="a2-field"><label for="pw">${L('পাসওয়ার্ড', 'Password')}</label><div class="a2-in">${raw(LOCK)}<input id="pw" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" placeholder="${L('আপনার পাসওয়ার্ড লিখুন', 'Enter your password')}" required><button type="button" class="a2-eye" id="eye" aria-label="show password">${raw(EYE)}</button></div></div>
+      ${up ? '' : html`<div class="a2-forgot"><button type="button" id="forgot">${L('পাসওয়ার্ড ভুলে গেছেন?', 'Forgot Password?')}</button></div>`}
       <div class="err-box hidden" id="err"></div><div class="info-box hidden" id="info"></div>
-      <button class="btn btn-primary btn-lg btn-block" type="submit">${up ? L('অ্যাকাউন্ট খুলুন', 'Create account') : L('সাইন ইন', 'Sign In')}</button>
+      <button class="a2-main" type="submit">${up ? L('অ্যাকাউন্ট খুলুন', 'Create Account') : L('সাইন ইন', 'Sign In')}</button>
     </form>
-    <div class="divider">${L('অথবা', 'or')}</div>
-    <button class="btn btn-outline btn-lg btn-block" id="g" type="button">
-      <svg class="i" viewBox="0 0 24 24" style="stroke:none"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.4z"/><path fill="#34A853" d="M12 23c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.4 1.1-3.9 1.1-3 0-5.5-2-6.4-4.7H1.8v3A11.5 11.5 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.6 13.7a6.9 6.9 0 0 1 0-4.4v-3H1.8a11.5 11.5 0 0 0 0 10.4z"/><path fill="#EA4335" d="M12 5.4c1.7 0 3.2.6 4.4 1.7l3.3-3.3A11.4 11.4 0 0 0 12 1 11.5 11.5 0 0 0 1.8 6.3l3.8 3C6.5 6.5 9 5.4 12 5.4z"/></svg>
-      ${L('Google দিয়ে চালিয়ে যান', 'Continue with Google')}</button>
-    <p class="auth2-switch">${up ? L('আগে থেকেই অ্যাকাউন্ট আছে?', 'Already have an account?') : L('অ্যাকাউন্ট নেই?', 'Don’t have an account?')} <button type="button" class="link-btn" id="sw">${up ? L('সাইন ইন', 'Sign In') : L('রেজিস্টার', 'Register')}</button></p>
+    <div class="a2-or"><span>${L('অথবা', 'or')}</span></div>
+    <div class="a2-social">
+      <button class="fb" id="fb" type="button"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.400l-.5 3.500h-2.900v8.400A12 12 0 0 0 24 12z"/></svg>Facebook</button>
+      <button class="gg" id="g" type="button"><svg viewBox="0 0 24 24"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.4z"/><path fill="#34A853" d="M12 23c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.4 1.1-3.9 1.1-3 0-5.5-2-6.4-4.7H1.8v3A11.5 11.5 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.6 13.7a6.9 6.9 0 0 1 0-4.4v-3H1.8a11.5 11.5 0 0 0 0 10.4z"/><path fill="#EA4335" d="M12 5.4c1.7 0 3.2.6 4.4 1.7l3.3-3.3A11.4 11.4 0 0 0 12 1 11.5 11.5 0 0 0 1.8 6.3l3.8 3C6.5 6.5 9 5.4 12 5.4z"/></svg>Google</button>
+    </div>
+    <p class="a2-switch">${up ? L('আগে থেকেই অ্যাকাউন্ট আছে?', 'Already have an account?') : L('অ্যাকাউন্ট নেই?', 'Don’t have an account?')} <button type="button" id="sw">${up ? L('সাইন ইন', 'Sign In') : L('রেজিস্টার', 'Register')}</button></p>
     <div class="row" style="justify-content:center"><button class="btn btn-ghost btn-sm" id="lg" type="button">${icon('globe', 'i-sm')} ${S.lang === 'bn' ? 'English' : 'বাংলা'}</button></div>`);
+  document.querySelector('.auth2').classList.add('a2');
+  document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => renderAuth(b.dataset.mode); });
+  $('#eye').onclick = () => { const p = $('#pw'); p.type = p.type === 'password' ? 'text' : 'password'; };
   const err = (m) => { const e = $('#err'); e.textContent = m; e.classList.remove('hidden'); $('#info').classList.add('hidden'); };
   const redirectTo = location.origin + location.pathname;
   $('#sw').onclick = () => renderAuth(up ? 'in' : 'up');
@@ -116,6 +126,10 @@ function renderAuth(mode = 'in') {
   $('#g').onclick = async (ev) => busy(ev.currentTarget, async () => {
     const r = await S.sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
     if (r.error) err(explain(r.error));
+  });
+  $('#fb').onclick = async (ev) => busy(ev.currentTarget, async () => {
+    const r = await S.sb.auth.signInWithOAuth({ provider: 'facebook', options: { redirectTo } });
+    if (r.error) err(/provider|unsupported|not enabled/i.test(r.error.message || '') ? L('Facebook লগইন এখনো চালু করা হয়নি। এখন Google বা ইমেইল ব্যবহার করুন।', 'Facebook sign-in is not enabled yet. Use Google or email for now.') : explain(r.error));
   });
   const fg = $('#forgot');
   if (fg) fg.onclick = async () => {
@@ -251,10 +265,12 @@ const NAV = () => [
   { id: 'settings', ic: 'settings', t: L('সেটিংস', 'Settings'), show: can('settings'), g: 'manage' },
   { id: 'faq', ic: 'help', t: L('সাহায্য ও প্রশ্নোত্তর', 'Help & FAQ'), show: true, g: 'manage' },
   { id: 'admin', ic: 'shield', t: L('সুপার অ্যাডমিন', 'Super Admin'), show: S.isAdmin, g: 'manage' },
+  { id: 'ext-att', ic: 'clock', t: L('অ্যাটেনডেন্স অ্যাপ', 'Attendance App'), href: 'https://masumcpex.com/attendance?source=pwa#sectionDashboard', show: true, g: 'manage' },
+  { id: 'ext-contact', ic: 'phone', t: L('যোগাযোগ ও সাপোর্ট', 'Contact & Support'), href: LINKS.contact, show: true, g: 'manage' },
 ].filter((n) => n.show);
 
 let curPage = 'dashboard';
-const navLink = (n) => html`<a href="#/${n.id}" data-nav="${n.id}" class="${curPage === n.id ? 'active' : ''}">${icon(n.ic)}<span>${n.t}</span></a>`;
+const navLink = (n) => n.href ? html`<a href="${n.href}" target="_blank" rel="noopener">${icon(n.ic)}<span>${n.t}</span></a>` : html`<a href="#/${n.id}" data-nav="${n.id}" class="${curPage === n.id ? 'active' : ''}">${icon(n.ic)}<span>${n.t}</span></a>`;
 
 export function renderShell() {
   const nav = NAV(); const main = nav.filter((n) => n.g === 'main'); const manage = nav.filter((n) => n.g === 'manage');
@@ -294,7 +310,7 @@ export function renderShell() {
 
 function openMore() {
   const nav = NAV();
-  const m = openModal({ title: L('মেনু', 'Menu'), body: html`<div class="grid g2 keep" style="gap:10px">${nav.map((n) => html`<a class="tile-link" href="#/${n.id}" data-close>${raw(`<span class="ic">${icon(n.ic)}</span>`)}<span>${n.t}</span></a>`)}</div>` });
+  const m = openModal({ title: L('মেনু', 'Menu'), body: html`<div class="grid g2 keep" style="gap:10px">${nav.map((n) => html`<a class="tile-link" href="${n.href || '#/' + n.id}" ${raw(n.href ? 'target="_blank" rel="noopener"' : '')} data-close>${raw(`<span class="ic">${icon(n.ic)}</span>`)}<span>${n.t}</span></a>`)}</div>` });
   return m;
 }
 

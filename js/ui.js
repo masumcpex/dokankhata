@@ -267,5 +267,11 @@ export const LINKS = {
   terms: 'https://masumcpex.bro.bd/legal.html',
   contact: 'https://masumcpex.com/#contact',
 };
+export const mailto = (to, topic) => {
+  const m = (S.user && S.user.user_metadata) || {};
+  const name = m.full_name || m.name || '', mail = (S.user && S.user.email) || '';
+  const sig = [name ? '— ' + name : '', mail ? 'Email: ' + mail : '', S.shop ? 'Shop: ' + S.shop.name : ''].filter(Boolean).join('\n');
+  return 'mailto:' + to + '?subject=' + encodeURIComponent('[CPEX Shop] ' + (topic || 'General message')) + '&body=' + encodeURIComponent('\n\n' + sig);
+};
 export const userPhoto = () => { const m = (S.user && S.user.user_metadata) || {}; return m.avatar_url || m.picture || null; };
 export const legalLinks = () => html`<span class="legal-links"><a href="${LINKS.privacy}" target="_blank" rel="noopener">${L('প্রাইভেসি পলিসি', 'Privacy Policy')}</a><a href="${LINKS.terms}" target="_blank" rel="noopener">${L('শর্তাবলি', 'Terms')}</a><a href="${LINKS.contact}" target="_blank" rel="noopener">${L('যোগাযোগ / সাপোর্ট', 'Contact / Support')}</a></span>`;
