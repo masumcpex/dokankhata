@@ -82,20 +82,21 @@ export async function renderAdmin(ctx) {
         <div class="err-box hidden full" id="merr"></div></form>`,
       footer: html`${p ? html`<button class="btn btn-outline" id="mdel" style="color:var(--danger,#b3261e)">${L('মুছুন', 'Delete')}</button>` : ''}<button class="btn btn-outline" data-close>${L('বাতিল', 'Cancel')}</button>${p ? '' : html`<button class="btn btn-outline" id="mnext">${L('সংরক্ষণ ও পরের পণ্য', 'Save & next')}</button>`}<button class="btn btn-primary" id="msave">${L('সংরক্ষণ', 'Save')}</button>`,
       onMount: (mm) => {
-        let file = null, cleared = false, auto = null;
+        let file = null, cleared = false, auto = null, looking = '';
         const find = async () => {
           const code = $('#mb', mm).value.trim(); const er = $('#merr', mm);
-          if (code.length < 4) return;
+          if (code.length < 4 || looking === code) return;
+          looking = code;
           try {
             const r = await offLookup(code);
-            if (!r) { toast(L('ডেটাবেসে পাওয়া যায়নি, হাতে লিখুন', 'Not in the database, type it in'), { type: 'err' }); return; }
+            if (!r) { toast(L('ডেটাবেসে পাওয়া যায়নি, হাতে লিখুন', 'Not in the database, type it in'), { type: 'err', key: 'nf' }); return; }
             if (!$('#mn', mm).value.trim()) $('#mn', mm).value = r.name;
             if (!$('#mc', mm).value.trim()) $('#mc', mm).value = r.category;
             if (r.photo && !file) { auto = r.photo; $('#ph-prev', mm).innerHTML = ''; const im = document.createElement('img'); im.src = r.photo; $('#ph-prev', mm).appendChild(im); $('#ph-clear', mm).classList.remove('hidden'); cleared = false; }
             er.classList.add('hidden');
-          } catch (e) { er.textContent = e.message; er.classList.remove('hidden'); }
+          } catch (e) { looking = ''; er.textContent = e.message; er.classList.remove('hidden'); }
         };
-        $('#mfind', mm).onclick = find;
+        $('#mfind', mm).onclick = () => { looking = ''; find(); };
         bindScan(mm, (code) => { $('#mb', mm).value = code; $('#mn', mm).focus(); if (!p) find(); });
         $('#ph-file', mm).onchange = (e) => { file = e.target.files[0] || null; cleared = false; if (file) { $('#ph-prev', mm).innerHTML = ''; const im = document.createElement('img'); im.src = URL.createObjectURL(file); $('#ph-prev', mm).appendChild(im); $('#ph-clear', mm).classList.remove('hidden'); } };
         $('#ph-clear', mm).onclick = () => { file = null; auto = null; cleared = true; $('#ph-prev', mm).innerHTML = icon('camera').toString(); $('#ph-clear', mm).classList.add('hidden'); };
