@@ -10,16 +10,18 @@ const PAGE = 60;
 const CATMAP = [[/beverage|drink|juice|water|soda|tea|coffee/, 'Drinks'], [/snack|chip|crisp|nut/, 'Snacks'], [/noodle|pasta|instant/, 'Noodles'], [/biscuit|cookie|cracker|wafer/, 'Biscuits'], [/dairy|milk|yogurt|cheese/, 'Dairy'], [/chocolate|candy|confection|sweet/, 'Sweets'], [/sauce|condiment|spread|jam|oil/, 'Sauces & Oil'], [/cereal|rice|flour|bread/, 'Staples']];
 const catOf = (tags) => { const t = (tags || []).map((x) => String(x).replace(/^[a-z]{2}:/, '').replace(/-/g, ' ')); const j = t.join(' | ').toLowerCase(); for (const [re, n] of CATMAP) if (re.test(j)) return n; const f = t[0] || ''; return f ? f.charAt(0).toUpperCase() + f.slice(1, 40) : ''; };
 
+export const offTrace = [];
 const OFF_HOSTS = ['world.openfoodfacts.org', 'world.openproductsfacts.org', 'world.openbeautyfacts.org'];
 
 async function offOne(host, code) {
   const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 9000);
   try {
     const r = await fetch('https://' + host + '/api/v2/product/' + encodeURIComponent(code) + '.json?fields=product_name,product_name_en,brands,quantity,categories_tags,image_front_small_url,image_front_url', { signal: ctl.signal });
+    offTrace.push(host.split('.')[1] + ' ' + r.status);
     if (r.status === 404) return null;
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json(); const p = j && j.product;
-    if (!p || j.status !== 1) return null;
+    if (!p || typeof p !== 'object') return null;
     let name = String(p.product_name_en || p.product_name || '').trim();
     const brand = String(p.brands || '').split(',')[0].trim();
     if (!name && !brand) return null;
@@ -31,9 +33,9 @@ async function offOne(host, code) {
 }
 
 export async function offLookup(code) {
-  let failed = null; let answered = false;
+  let failed = null; let answered = false; offTrace.length = 0;
   for (const h of OFF_HOSTS) {
-    try { const r = await offOne(h, code); answered = true; if (r) return r; } catch (e) { failed = e; }
+    try { const r = await offOne(h, code); answered = true; if (r) return r; } catch (e) { failed = e; offTrace.push(h.split('.')[1] + ' ' + (e.message || 'error')); }
   }
   if (!answered && failed) throw failed;
   return null;
@@ -89,7 +91,7 @@ export async function renderAdmin(ctx) {
           looking = code;
           try {
             const r = await offLookup(code);
-            if (!r) { toast(L('ডেটাবেসে পাওয়া যায়নি, হাতে লিখুন', 'Not in the database, type it in'), { type: 'err', key: 'nf' }); return; }
+            if (!r) { toast(L('ডেটাবেসে পাওয়া যায়নি, হাতে লিখুন', 'Not in the database, type it in'), { type: 'err', key: 'nf' }); er.textContent = offTrace.join(' · '); er.classList.remove('hidden'); return; }
             if (!$('#mn', mm).value.trim()) $('#mn', mm).value = r.name;
             if (!$('#mc', mm).value.trim()) $('#mc', mm).value = r.category;
             if (r.photo && !file) { auto = r.photo; $('#ph-prev', mm).innerHTML = ''; const im = document.createElement('img'); im.src = r.photo; $('#ph-prev', mm).appendChild(im); $('#ph-clear', mm).classList.remove('hidden'); cleared = false; }
