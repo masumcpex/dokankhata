@@ -224,12 +224,12 @@ export function scanBarcode(onCode, opt = {}) {
     footer: html`<button class="btn ${cont ? 'btn-primary' : 'btn-ghost'}" data-close id="sdone">${cont ? L('সম্পন্ন', 'Done') : L('বন্ধ', 'Close')}</button>`,
     onClose: () => { stop(); if (opt.onEnd) opt.onEnd(); },
   });
-  const done = (code) => {
+  const done = async (code) => {
     const c = String(code || '').trim(); if (!c) return;
     if (!cont) { if (c === last) return; last = c; beep(); stop(); m.close(); onCode(c); return; }
     const now = Date.now(); if (c === last && now - lastAt < 2200) return;
     last = c; lastAt = now;
-    const r = onCode(c) || { ok: true, text: c };
+    let r; try { r = (await onCode(c)) || { ok: true, text: c }; } catch (e) { r = { ok: false, text: c + ' · ' + (e.message || e) }; }
     if (r.ok === false) { beep(320, 0.3); } else { beep(); count += 1; }
     log.unshift(r); if (log.length > 4) log.pop();
     const box = m.el.querySelector('.scan-box'); if (box) { box.classList.remove('hit', 'miss'); void box.offsetWidth; box.classList.add(r.ok === false ? 'miss' : 'hit'); }
