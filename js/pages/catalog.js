@@ -32,11 +32,31 @@ async function offOne(host, code) {
   } catch (e) { throw new Error(e.name === 'AbortError' ? L('নেটওয়ার্ক ধীর, আবার চেষ্টা করুন', 'Network slow, try again') : L('ইন্টারনেট সমস্যা', 'Network problem')); } finally { clearTimeout(tm); }
 }
 
+async function upcOne(code) {
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 9000);
+  try {
+    const r = await fetch('https://api.upcitemdb.com/prod/trial/lookup?upc=' + encodeURIComponent(code), { signal: ctl.signal });
+    offTrace.push('upcitemdb ' + r.status);
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json(); const it = j && Array.isArray(j.items) ? j.items[0] : null;
+    if (!it) return null;
+    let name = String(it.title || '').trim();
+    const brand = String(it.brand || '').trim();
+    if (!name && !brand) return null;
+    if (brand && !name.toLowerCase().includes(brand.toLowerCase())) name = (brand + ' ' + name).trim();
+    const cat = String(it.category || '').split('>').map((x) => x.trim()).filter(Boolean);
+    const img = (Array.isArray(it.images) ? it.images : []).find((u) => /^https?:\/\//.test(u));
+    return { name: name.slice(0, 120), category: catOf(cat.slice(-1)).slice(0, 60), photo: img ? img.replace(/^http:/, 'https:') : null };
+  } catch (e) { throw new Error(e.name === 'AbortError' ? L('নেটওয়ার্ক ধীর, আবার চেষ্টা করুন', 'Network slow, try again') : L('ইন্টারনেট সমস্যা', 'Network problem')); } finally { clearTimeout(tm); }
+}
+
 export async function offLookup(code) {
   let failed = null; let answered = false; offTrace.length = 0;
   for (const h of OFF_HOSTS) {
     try { const r = await offOne(h, code); answered = true; if (r) return r; } catch (e) { failed = e; offTrace.push(h.split('.')[1] + ' ' + (e.message || 'error')); }
   }
+  try { const r = await upcOne(code); answered = true; if (r) return r; } catch (e) { failed = failed || e; offTrace.push('upcitemdb ' + (e.message || 'error')); }
   if (!answered && failed) throw failed;
   return null;
 }
