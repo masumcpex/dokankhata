@@ -26,10 +26,14 @@ export async function render(ctx) {
   el.innerHTML = html`<div class="stack">
     <div class="page-head"><div><h1>${L('পণ্য ও স্টক', 'Products & Stock')}</h1><div class="sub" id="psub"></div></div>
       <div class="actions"><button class="btn btn-outline btn-sm" id="exp">${icon('download', 'i-sm')} CSV</button>
-        ${can('product') ? html`<a class="btn btn-outline btn-sm" href="#/catalog">${icon('box', 'i-sm')} ${L('ক্যাটালগ থেকে', 'From catalog')}</a><button class="btn btn-outline btn-sm" id="imp">${icon('upload', 'i-sm')} ${L('ইমপোর্ট', 'Import')}</button><button class="btn btn-primary" id="new">${icon('plus', 'i-sm')} ${L('নতুন পণ্য', 'New product')}</button>` : ''}</div></div>
+        ${can('product') ? html`<a class="btn btn-outline btn-sm" href="#/catalog">${icon('box', 'i-sm')} ${L('ক্যাটালগ থেকে', 'From catalog')}<span class="badge bad hidden" id="newcat" style="margin-left:6px"></span></a><button class="btn btn-outline btn-sm" id="imp">${icon('upload', 'i-sm')} ${L('ইমপোর্ট', 'Import')}</button><button class="btn btn-primary" id="new">${icon('plus', 'i-sm')} ${L('নতুন পণ্য', 'New product')}</button>` : ''}</div></div>
     <div class="card stack" style="gap:12px"><div class="search">${icon('search')}<input id="q" class="input" placeholder="${L('পণ্যের নাম খুঁজুন…', 'Search products…')}" autocomplete="off">${scanButton()}</div>
       <div class="chips" id="chips"></div></div>
     <div class="card pad0" id="tbl"></div></div>`.toString();
+
+  if (can('product')) {
+    rpc('cat_new_count', { p_shop: S.shop.id }).then((n) => { const b = $('#newcat', el); if (b && n > 0) { b.textContent = nf(n, 0); b.classList.remove('hidden'); } }).catch(() => {});
+  }
 
   const drawChips = () => {
     $('#chips', el).innerHTML = html`<button class="chip ${!st.cat && !st.low ? 'on' : ''}" data-c="">${L('সব', 'All')}</button>

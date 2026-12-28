@@ -1,5 +1,5 @@
 import { S, L } from '../state.js';
-import { html, icon, nf, unitName, UNITS, toNum, on, $, debounce, toast, busy, emptyState, openModal, scanButton, bindScan, scanBarcode, confirmBox } from '../ui.js';
+import { html, icon, nf, money, qtyf, unitName, UNITS, toNum, on, $, debounce, toast, busy, emptyState, openModal, scanButton, bindScan, scanBarcode, confirmBox } from '../ui.js';
 import { rpc, resizeImage } from '../api.js';
 import { photoField } from '../forms.js';
 
@@ -10,11 +10,12 @@ const PAGE = 60;
 const CATMAP = [[/beverage|drink|juice|water|soda|tea|coffee/, 'Drinks'], [/snack|chip|crisp|nut/, 'Snacks'], [/noodle|pasta|instant/, 'Noodles'], [/biscuit|cookie|cracker|wafer/, 'Biscuits'], [/dairy|milk|yogurt|cheese/, 'Dairy'], [/chocolate|candy|confection|sweet/, 'Sweets'], [/sauce|condiment|spread|jam|oil/, 'Sauces & Oil'], [/cereal|rice|flour|bread/, 'Staples']];
 const catOf = (tags) => { const t = (tags || []).map((x) => String(x).replace(/^[a-z]{2}:/, '').replace(/-/g, ' ')); const j = t.join(' | ').toLowerCase(); for (const [re, n] of CATMAP) if (re.test(j)) return n; const f = t[0] || ''; return f ? f.charAt(0).toUpperCase() + f.slice(1, 40) : ''; };
 
-// Free, open product database (Open Food Facts). Returns null if the barcode is unknown; throws on network errors.
-export async function offLookup(code) {
+const OFF_HOSTS = ['world.openfoodfacts.org', 'world.openproductsfacts.org', 'world.openbeautyfacts.org'];
+
+async function offOne(host, code) {
   const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 9000);
   try {
-    const r = await fetch('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(code) + '.json?fields=product_name,product_name_en,brands,quantity,categories_tags,image_front_small_url,image_front_url', { signal: ctl.signal });
+    const r = await fetch('https://' + host + '/api/v2/product/' + encodeURIComponent(code) + '.json?fields=product_name,product_name_en,brands,quantity,categories_tags,image_front_small_url,image_front_url', { signal: ctl.signal });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json(); const p = j && j.product;
@@ -27,6 +28,15 @@ export async function offLookup(code) {
     if (q && !name.toLowerCase().includes(q.toLowerCase().replace(/\s+/g, ''))) name = (name + ' ' + q).trim();
     return { name: name.slice(0, 120), category: catOf(p.categories_tags).slice(0, 60), photo: p.image_front_small_url || p.image_front_url || null };
   } catch (e) { throw new Error(e.name === 'AbortError' ? L('নেটওয়ার্ক ধীর, আবার চেষ্টা করুন', 'Network slow, try again') : L('ইন্টারনেট সমস্যা', 'Network problem')); } finally { clearTimeout(tm); }
+}
+
+export async function offLookup(code) {
+  let failed = null; let answered = false;
+  for (const h of OFF_HOSTS) {
+    try { const r = await offOne(h, code); answered = true; if (r) return r; } catch (e) { failed = e; }
+  }
+  if (!answered && failed) throw failed;
+  return null;
 }
 
 async function uploadCatalogPhoto(file) {
@@ -141,42 +151,80 @@ export async function renderAdmin(ctx) {
 
 export async function renderPick(ctx) {
   const { el } = ctx; ctx.title(L('ক্যাটালগ থেকে পণ্য', 'Add from catalog'));
-  const st = { q: '', cat: '', items: [], total: 0, cats: [], sel: new Map(), buy: false };
+  const st = { tab: 'new', q: '', cat: '', items: [], total: 0, sel: new Map(), buy: false, fresh: 0 };
   let cats = [];
-  try { cats = await rpc('cat_categories'); } catch (e) { /* */ }
+  try { cats = await rpc('cat_categories'); } catch (e) { cats = []; }
+  const TABS = () => [['new', L('নতুন', 'New')], ['all', L('সব পণ্য', 'All products')], ['mine', L('আমার দোকানে আছে', 'In my shop')]];
   el.innerHTML = html`<div class="stack"><div class="page-head"><div><h1>${L('ক্যাটালগ থেকে যোগ করুন', 'Add from catalog')}</h1><div class="sub">${L('যে পণ্য আপনার দোকানে আছে শুধু সেগুলোর দাম (ও স্টক) লিখুন', 'Only fill the price (and stock) for what your shop sells')}</div></div></div>
-    <div class="card stack" style="gap:12px"><div class="search">${icon('search')}<input id="pq" class="input" placeholder="${L('নাম বা বারকোড', 'Name or barcode')}" autocomplete="off">${scanButton()}</div>
+    <div class="card stack" style="gap:12px"><div class="seg" id="ptabs" style="width:100%"></div>
+      <div class="search">${icon('search')}<input id="pq" class="input" placeholder="${L('নাম বা বারকোড', 'Name or barcode')}" autocomplete="off">${scanButton()}</div>
       <div class="chips" id="pch"></div>
-      <label class="row" style="gap:8px"><input type="checkbox" id="pbuy"> ${L('ক্রয়মূল্যও দেব', 'Also enter purchase price')}</label>
-      <div id="plist"></div><div id="pmore" class="center"></div></div>
+      <label class="row" id="pbrow" style="gap:8px"><input type="checkbox" id="pbuy"> ${L('ক্রয়মূল্যও দেব', 'Also enter purchase price')}</label>
+      <div id="plist"></div><div id="pmore" class="center"></div>
+      <div class="center"><button class="btn btn-ghost btn-sm" id="phid">${L('লুকানো পণ্য', 'Hidden products')}</button></div></div>
     <div class="card" id="pbar" style="position:sticky;bottom:72px;z-index:5"><div class="row between"><b id="pcnt"></b><button class="btn btn-primary" id="padd">${L('যোগ করুন', 'Add')}</button></div><div class="err-box hidden" id="perr" style="margin-top:8px"></div></div></div>`.toString();
 
+  const tabs = () => {
+    $('#ptabs', el).innerHTML = TABS().map(([v, t]) => `<button class="${st.tab === v ? 'on' : ''}" data-tab="${v}" style="flex:1">${esc(t)}${v === 'new' && st.fresh ? ` <span class="badge bad">${nf(st.fresh, 0)}</span>` : ''}</button>`).join('');
+    $('#phid', el).textContent = st.tab === 'hid' ? L('← ফিরে যান', '← Back') : L('লুকানো পণ্য', 'Hidden products');
+    $('#pbrow', el).classList.toggle('hidden', st.tab === 'mine' || st.tab === 'hid');
+    $('#pbar', el).classList.toggle('hidden', st.tab === 'mine' || st.tab === 'hid');
+  };
   const chips = () => { $('#pch', el).innerHTML = [['', L('সব', 'All')], ...cats.map((c) => [c, c])].map(([v, t]) => `<button class="chip ${st.cat === v ? 'on' : ''}" data-cat="${esc(v)}">${esc(t)}</button>`).join(''); };
   const cnt = () => { const n = [...st.sel.values()].filter((v) => v.sell_price !== '' && v.sell_price != null).length; $('#pcnt', el).textContent = n ? n + ' ' + L('টি পণ্য যোগ হবে', 'products to add') : L('দাম লিখলে পণ্য বাছাই হবে', 'Enter a price to pick a product'); $('#padd', el).disabled = !n; };
-  const row = (p) => { const v = st.sel.get(p.id) || {}; return html`<div class="list-item" data-row="${p.id}" style="align-items:flex-start;flex-wrap:wrap">${thumb(p)}<div class="grow" style="min-width:140px"><b style="display:block">${p.name}</b><span class="muted xs">${unitName(p.unit)}${p.category ? ' · ' + p.category : ''}</span></div>
-    ${p.added ? html`<span class="badge ok">${L('আছে', 'Added')}</span>` : html`<div class="row" style="gap:6px;width:100%;margin-top:6px"><input class="input" data-f="sell_price" inputmode="decimal" placeholder="${L('দাম', 'Price')}" value="${v.sell_price ?? ''}" style="max-width:110px"><input class="input" data-f="stock" inputmode="decimal" placeholder="${L('স্টক', 'Stock')}" value="${v.stock ?? ''}" style="max-width:100px">${st.buy ? html`<input class="input" data-f="buy_price" inputmode="decimal" placeholder="${L('ক্রয়', 'Cost')}" value="${v.buy_price ?? ''}" style="max-width:100px">` : ''}</div>`}</div>`; };
+  const actions = (p, v) => {
+    if (st.tab === 'mine') return html`<div class="muted sm" style="width:100%;margin-top:4px">${L('দাম ', 'Price ')}<b>${money(p.sell_price)}</b> · ${L('স্টক ', 'Stock ')}<b>${qtyf(p.stock)}</b></div>`;
+    if (st.tab === 'hid') return html`<button class="btn btn-outline btn-sm" data-unhide="${p.id}">${L('ফিরিয়ে আনুন', 'Restore')}</button>`;
+    return html`<div class="row" style="gap:6px;width:100%;margin-top:6px"><input class="input" data-f="sell_price" inputmode="decimal" placeholder="${L('দাম', 'Price')}" value="${v.sell_price ?? ''}" style="max-width:110px"><input class="input" data-f="stock" inputmode="decimal" placeholder="${L('স্টক', 'Stock')}" value="${v.stock ?? ''}" style="max-width:100px">${st.buy ? html`<input class="input" data-f="buy_price" inputmode="decimal" placeholder="${L('ক্রয়', 'Cost')}" value="${v.buy_price ?? ''}" style="max-width:100px">` : ''}<button class="btn btn-ghost btn-sm" data-hide="${p.id}">${L('দরকার নেই', 'Not needed')}</button></div>`;
+  };
+  const row = (p) => { const v = st.sel.get(p.id) || {}; return html`<div class="list-item" data-row="${p.id}" style="align-items:flex-start;flex-wrap:wrap">${thumb(p)}<div class="grow" style="min-width:140px"><b style="display:block">${p.name}</b><span class="muted xs">${unitName(p.unit)}${p.category ? ' · ' + p.category : ''}</span></div>${actions(p, v)}</div>`; };
+  const emptyText = () => (st.tab === 'new' ? L('নতুন কোনো পণ্য নেই', 'No new products') : st.tab === 'mine' ? L('এখনো ক্যাটালগ থেকে কিছু নেননি', 'Nothing taken from the catalog yet') : st.tab === 'hid' ? L('কোনো পণ্য লুকানো নেই', 'No hidden products') : L('কোনো পণ্য পাওয়া যায়নি', 'Nothing found'));
   const draw = () => {
-    $('#plist', el).innerHTML = st.items.length ? html`<div class="list">${st.items.map(row)}</div>`.toString() : emptyState('box', L('কোনো পণ্য পাওয়া যায়নি', 'Nothing found')).toString();
+    $('#plist', el).innerHTML = st.items.length ? html`<div class="list">${st.items.map(row)}</div>`.toString() : emptyState('box', emptyText()).toString();
     $('#pmore', el).innerHTML = st.items.length < st.total ? `<button class="btn btn-outline" id="pmb">${L('আরও দেখান', 'Load more')}</button>` : '';
     const b = $('#pmb', el); if (b) b.onclick = () => load(true);
     cnt();
   };
+  const fresh = async () => { try { st.fresh = await rpc('cat_new_count', { p_shop: S.shop.id }); } catch (e) { st.fresh = 0; } tabs(); };
   const load = async (more) => {
     try {
-      const r = await rpc('cat_search', { p_shop: S.shop.id, p_q: st.q || null, p_cat: st.cat || null, p_limit: PAGE, p_offset: more ? st.items.length : 0 });
+      const r = await rpc('cat_search', { p_shop: S.shop.id, p_q: st.q || null, p_cat: st.cat || null, p_limit: PAGE, p_offset: more ? st.items.length : 0, p_tab: st.tab });
       st.total = r.total; st.items = more ? st.items.concat(r.items) : r.items; draw();
     } catch (e) { toast(e.message, { type: 'err' }); }
   };
-  chips(); await load(false); if (!ctx.alive()) return;
+  const go = (tab) => { st.tab = tab; tabs(); return load(false); };
+
+  tabs(); chips(); await Promise.all([load(false), fresh()]); if (!ctx.alive()) return;
+  if (st.tab === 'new' && !st.total && !st.fresh) await go('all');
+  on(el, 'click', '[data-tab]', (e, b) => go(b.dataset.tab));
+  $('#phid', el).onclick = () => go(st.tab === 'hid' ? 'all' : 'hid');
   on(el, 'click', '[data-cat]', (e, b) => { st.cat = b.dataset.cat; chips(); load(false); });
   $('#pq', el).oninput = debounce((e) => { st.q = e.target.value.trim(); load(false); }, 250);
-  bindScan(el, async (code) => { $('#pq', el).value = code; st.q = code; await load(false); const i = $('[data-f="sell_price"]', el); if (i) i.focus(); });
+  bindScan(el, async (code) => {
+    try {
+      const r = await rpc('cat_search', { p_shop: S.shop.id, p_q: code, p_cat: null, p_limit: 5, p_offset: 0, p_tab: 'any' });
+      const hit = r.items.find((i) => i.barcode === code);
+      if (!hit) return toast(L('ক্যাটালগে এই বারকোড নেই', 'This barcode is not in the catalog'), { type: 'err' });
+      st.q = code; st.cat = ''; $('#pq', el).value = code; chips();
+      await go(hit.added ? 'mine' : hit.hid ? 'hid' : 'all');
+      if (hit.added) toast(L('এটা আগে থেকেই আপনার দোকানে আছে', 'Already in your shop'), { type: 'ok' });
+      else { const i = $('[data-f="sell_price"]', el); if (i) i.focus(); }
+    } catch (e) { toast(e.message, { type: 'err' }); }
+  });
   $('#pbuy', el).onchange = (e) => { st.buy = e.target.checked; draw(); };
   on(el, 'input', '[data-f]', (e, inp) => { const id = inp.closest('[data-row]').dataset.row; const v = st.sel.get(id) || { id }; v[inp.dataset.f] = inp.value.trim(); st.sel.set(id, v); cnt(); });
+  const setHidden = async (id, hide) => {
+    try {
+      await rpc('cat_hide', { p_shop: S.shop.id, p_id: id, p_hide: hide });
+      st.items = st.items.filter((x) => x.id !== id); st.total = Math.max(0, st.total - 1); st.sel.delete(id); draw(); fresh();
+    } catch (e) { toast(e.message, { type: 'err' }); }
+  };
+  on(el, 'click', '[data-hide]', (e, b) => setHidden(b.dataset.hide, true));
+  on(el, 'click', '[data-unhide]', (e, b) => setHidden(b.dataset.unhide, false));
   $('#padd', el).onclick = (ev) => busy(ev.currentTarget, async () => {
     const items = [...st.sel.values()].filter((v) => v.sell_price !== '' && v.sell_price != null).map((v) => ({ id: v.id, sell_price: toNum(v.sell_price), stock: toNum(v.stock), buy_price: toNum(v.buy_price) }));
     if (!items.length) return;
-    try { const n = await rpc('cat_add', { p_shop: S.shop.id, p_items: items }); toast(L(`${nf(n, 0)} টি পণ্য যোগ হয়েছে`, `${nf(n, 0)} products added`), { type: 'ok' }); st.sel = new Map(); await load(false); }
+    try { const n = await rpc('cat_add', { p_shop: S.shop.id, p_items: items }); toast(L(`${nf(n, 0)} টি পণ্য যোগ হয়েছে`, `${nf(n, 0)} products added`), { type: 'ok' }); st.sel = new Map(); $('#perr', el).classList.add('hidden'); await Promise.all([load(false), fresh()]); }
     catch (e) { const x = $('#perr', el); x.textContent = e.message; x.classList.remove('hidden'); }
   });
 }
