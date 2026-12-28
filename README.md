@@ -138,6 +138,7 @@ If your database was created before these features existed, run the files in thi
 7. `supabase/patch-v10.sql`: give a customer access by Gmail
 8. `supabase/patch-v11.sql`: master product catalog
 9. `supabase/patch-v12.sql`: delete catalog products for good
+10. `supabase/patch-v13.sql`: catalog tabs (new / all / mine), hide products, staff discount lock
 
 To check that it worked:
 

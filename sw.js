@@ -1,6 +1,6 @@
 // Service worker: app shell works fast and survives a flaky connection.
 // Database calls (Supabase) are never cached — money data is always live.
-const VER = 'dk-v23';
+const VER = 'dk-v24';
 const CDN = /^(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)$/;
 const wait = (ms) => new Promise((_, rej) => setTimeout(rej, ms));
 self.addEventListener('install', (e) => { self.skipWaiting(); });
