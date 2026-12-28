@@ -391,5 +391,18 @@ window.addEventListener('hashchange', () => { document.querySelectorAll('body > 
 boot();
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+  const hadController = !!navigator.serviceWorker.controller;
+  let notified = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || notified) return;
+    notified = true;
+    toast(L('নতুন সংস্করণ এসেছে', 'A new version is available'), { type: 'ok', key: 'upd', ms: 120000, action: { label: L('আপডেট করুন', 'Update'), fn: () => location.reload() } });
+  });
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      const check = () => { if (document.visibilityState === 'visible') reg.update().catch(() => { }); };
+      document.addEventListener('visibilitychange', check);
+      setInterval(check, 30 * 60 * 1000);
+    }).catch(() => { });
+  });
 }
