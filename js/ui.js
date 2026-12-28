@@ -255,7 +255,14 @@ export function scanBarcode(onCode, opt = {}) {
         setTimeout(tick, 150);
       };
       tick();
-    } catch (e) { msg.textContent = L('ক্যামেরা চালু করা যায়নি। অনুমতি দিন অথবা কোড টাইপ করুন।', 'Could not start the camera. Allow access or type the code.'); }
+    } catch (e) {
+      const n = (e && e.name) || '';
+      const why = n === 'NotAllowedError' ? L('ক্যামেরার অনুমতি বন্ধ। Chrome এর Site settings এ Camera চালু করুন।', 'Camera permission is blocked. Allow Camera in Chrome Site settings.')
+        : n === 'NotReadableError' ? L('ক্যামেরা অন্য অ্যাপ বা ট্যাব ব্যবহার করছে। সেটা বন্ধ করে আবার চেষ্টা করুন।', 'The camera is in use by another app or tab. Close it and try again.')
+        : n === 'NotFoundError' ? L('এই ফোনে ক্যামেরা পাওয়া যায়নি।', 'No camera found on this device.')
+        : L('ক্যামেরা চালু করা যায়নি। কোড টাইপ করুন।', 'Could not start the camera. Type the code.');
+      msg.textContent = why + (n ? ' (' + n + ')' : '');
+    }
   })();
   return m;
 }
