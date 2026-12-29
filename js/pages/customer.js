@@ -91,7 +91,13 @@ export async function render(ctx) {
   let shown = drawLedger();
   q('#df').onchange = () => { shown = drawLedger(); }; q('#dt').onchange = () => { shown = drawLedger(); };
   const menu = q('#menu');
-  q('#more').onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
+  const placeMenu = () => {
+    const wrap = menu.parentElement.getBoundingClientRect();
+    const left = Math.min(Math.max(wrap.left, 8), innerWidth - menu.offsetWidth - 8);
+    menu.style.right = 'auto';
+    menu.style.left = (left - wrap.left) + 'px';
+  };
+  q('#more').onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; if (!menu.hidden) placeMenu(); };
   const closeMenu = (e) => { if (!menu.hidden && !e.target.closest('.menu-wrap')) menu.hidden = true; };
   document.addEventListener('click', closeMenu);
   const wa = () => `https://wa.me/${(c.phone || '').replace(/\D/g, '').replace(/^0/, '60')}?text=${encodeURIComponent(L(`${sh.name}: আপনার বাকির হিসাব এই লিংকে দেখুন — `, `${sh.name}: view your account here — `) + portalUrl())}`;
