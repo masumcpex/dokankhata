@@ -44,7 +44,7 @@ export async function render(ctx) {
       <td class="r num ${e.kind === 'charge' ? 'due' : ''}" data-l="${L('বাকি', 'Charge')}">${e.kind === 'charge' || e.kind === 'opening' ? money(e.amount) : ''}</td>
       <td class="r num ${e.kind === 'payment' ? 'clear' : ''}" data-l="${L('জমা', 'Paid')}">${e.kind === 'payment' ? money(e.amount) : ''}</td>
       <td class="r num ledger-bal" data-l="${L('ব্যালেন্স', 'Bal')}">${e.status === 'active' ? money(e.bal) : ''}</td>
-      <td class="r no-print">${e.status === 'active' && !e.sale_id && can('credit') ? html`<button class="btn btn-ghost btn-sm" data-void="${e.id}">${can('void') ? L('বাতিল', 'Cancel') : L('ফেরত', 'Undo')}</button>` : ''}${e.status === 'active' && e.kind === 'charge' && !e.sale_id && S.role === 'owner' ? html`<button class="btn btn-ghost btn-sm" data-open="${e.id}" title="${L('পুরোনো বাকি হিসেবে চিহ্নিত করুন', 'Mark as opening balance')}">Opening</button>` : ''}</td></tr>`;
+      <td class="r no-print">${e.status === 'active' && !e.sale_id && can('credit') ? html`<button class="btn btn-ghost btn-sm" data-void="${e.id}">${can('void') ? L('বাতিল', 'Cancel') : L('ফেরত', 'Undo')}</button>` : ''}${e.status === 'active' && e.kind === 'charge' && !e.sale_id && S.role === 'owner' ? html`<button class="btn btn-ghost btn-sm" data-open="${e.id}" title="${L('পুরোনো বাকি হিসেবে চিহ্নিত করুন', 'Mark as opening balance')}">Opening</button>` : ''}${S.role === 'owner' && !e.sale_id ? html`<button class="btn btn-ghost btn-sm text-danger" data-purge="${e.id}">${L('ডিলিট', 'Delete')}</button>` : ''}</td></tr>`;
   };
   const drawLedger = () => {
     const f = q('#df').value, t = q('#dt').value;
@@ -166,6 +166,13 @@ export async function render(ctx) {
     const r = await confirmBox({ title: L('এই এন্ট্রি বাতিল করবেন?', 'Cancel this entry?'), message: `${entry.kind === 'charge' ? L('বাকি', 'Credit') : entry.kind === 'cash' ? L('নগদ', 'Cash') : entry.kind === 'online_qr' ? L('অনলাইন', 'Online') : L('জমা', 'Payment')} ${money(entry.amount)} — ${L('কাস্টমারের বাকি আবার ঠিক হয়ে যাবে। অডিট রেকর্ডে থাকবে।', 'The customer’s due is corrected. This is kept in the audit history.')}`, danger: true, reason: can('void') && !mine, confirmText: L('বাতিল করুন', 'Cancel entry') });
     if (!r.ok) return;
     try { await rpc('void_credit_entry', { p_shop: S.shop.id, p_entry: entry.id, p_reason: r.reason || null }); toast(L('এন্ট্রি বাতিল হয়েছে', 'Entry cancelled'), { type: 'ok' }); reload(); } catch (err) { toast(err.message, { type: 'err' }); }
+  });
+  on(el, 'click', '[data-purge]', async (e, b) => {
+    const entry = entries.find((x) => x.id === b.dataset.purge);
+    const kindName = entry.kind === 'charge' ? L('বাকি', 'Credit') : entry.kind === 'opening' ? L('পুরোনো বাকি', 'Opening') : entry.kind === 'payment' ? L('জমা', 'Payment') : L('নগদ', 'Cash');
+    const r = await confirmBox({ title: L('স্থায়ীভাবে ডিলিট করবেন?', 'Delete permanently?'), message: `${kindName} ${money(entry.amount)} — ` + (entry.status === 'active' ? L('এটি সব হিসাব, ড্যাশবোর্ড ও রেকর্ড থেকে মুছে যাবে এবং কাস্টমারের বাকি নতুন করে ঠিক হবে। ', 'It will be removed from all totals, the dashboard and records, and the customer’s due will be recalculated. ') : L('এটি সব রেকর্ড থেকে মুছে যাবে। ', 'It will be removed from all records. ')) + L('ফেরত আনা যাবে না। ইতিহাস অ্যাক্টিভিটি লগে থাকবে।', 'This cannot be undone. A history entry stays in the Activity log.'), danger: true, confirmText: L('হ্যাঁ, ডিলিট করুন', 'Yes, delete') });
+    if (!r.ok) return;
+    try { await rpc('purge_credit_entry', { p_shop: S.shop.id, p_entry: entry.id }); toast(L('ডিলিট হয়েছে', 'Deleted'), { type: 'ok' }); reload(); } catch (err) { toast(err.message, { type: 'err' }); }
   });
   return () => document.removeEventListener('click', closeMenu);
 }
