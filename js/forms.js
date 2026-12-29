@@ -3,8 +3,21 @@ import { S, L, can } from './state.js';
 import { toLatin, html, raw, icon, money, avatar, bookNo, openModal, toast, busy, on, $, debounce, emptyState, nf } from './ui.js';
 import { run, uploadImage } from './api.js';
 
+document.addEventListener('click', (e) => {
+  const box = e.target.closest && e.target.closest('.photo-pick');
+  if (!box) return;
+  const inp = box.querySelector('#ph-file');
+  if (!inp) return;
+  if (e.target.closest('#ph-prev')) { inp.setAttribute('capture', 'environment'); inp.click(); }
+  else if (e.target !== inp && e.target.closest('label')) inp.removeAttribute('capture');
+}, true);
+
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.id === 'ph-prev') { e.preventDefault(); e.target.click(); }
+});
+
 export const photoField = (current, name = L('ছবি', 'Photo')) => html`<div class="field full"><label>${name}</label><div class="photo-pick">
-  <span class="avatar sm" id="ph-prev">${current ? html`<img src="${current}" alt="">` : icon('camera')}</span>
+  <span class="avatar sm" id="ph-prev" role="button" tabindex="0" style="cursor:pointer" aria-label="${L('ক্যামেরায় ছবি তুলুন', 'Take a photo')}">${current ? html`<img src="${current}" alt="">` : icon('camera')}</span>
   <label class="btn btn-outline btn-sm" style="cursor:pointer">${icon('upload', 'i-sm')} ${L('ছবি বাছুন', 'Choose photo')}<input type="file" id="ph-file" accept="image/*" hidden></label>
   <button type="button" class="btn btn-ghost btn-sm ${current ? '' : 'hidden'}" id="ph-clear">${L('মুছুন', 'Remove')}</button></div></div>`;
 
@@ -28,7 +41,7 @@ export function openCustomerForm({ customer, onSaved }) {
     body: html`<form id="cf" class="form-grid" novalidate>
       ${isNew ? html`<div class="info-box full">${L('বুক নম্বর নিজে থেকেই বসবে: সবচেয়ে ছোট খালি নম্বর।', 'The book number is assigned automatically: the smallest free number.')}</div>` : ''}
       <div class="field full"><label for="cn">${L('নাম', 'Name')} *</label><input id="cn" class="input" maxlength="100" value="${c.name || ''}" required></div>
-      <div class="field full"><label for="cp">${L('মোবাইল নম্বর', 'Mobile')} *</label><input id="cp" class="input" inputmode="tel" autocomplete="off" maxlength="20" value="${c.phone || ''}" required></div>
+      <div class="field full"><label for="cp">${L('মোবাইল নম্বর (ঐচ্ছিক)', 'Mobile (optional)')}</label><input id="cp" class="input" inputmode="tel" autocomplete="off" maxlength="20" value="${c.phone || ''}"></div>
       <div class="field"><label for="fn">${L('ফোরম্যানের নাম (ঐচ্ছিক)', 'Foreman name (optional)')}</label><input id="fn" class="input" maxlength="80" value="${c.foreman_name || ''}"></div>
       <div class="field"><label for="fp">${L('ফোরম্যানের নম্বর (ঐচ্ছিক)', 'Foreman mobile (optional)')}</label><input id="fp" class="input" inputmode="tel" autocomplete="off" maxlength="20" value="${c.foreman_phone || ''}"></div>
       ${photoField(c.photo_url)}<div class="err-box hidden full" id="cerr"></div></form>`,
@@ -42,7 +55,7 @@ export function openCustomerForm({ customer, onSaved }) {
         const fail = (t) => { const e = $('#cerr', el); e.textContent = t; e.classList.remove('hidden'); };
         if (!name) return fail(L('নাম লিখুন', 'Enter a name'));
         const phone = cleanPhone($('#cp', el).value);
-        if (!ok(phone)) return fail(L('সঠিক মোবাইল নম্বর লিখুন (যেমন 01X… বা +60…)', 'Enter a valid mobile number (e.g. 01X… or +60…)'));
+        if (phone && !ok(phone)) return fail(L('সঠিক মোবাইল নম্বর লিখুন (যেমন 01X… বা +60…)', 'Enter a valid mobile number (e.g. 01X… or +60…)'));
         const fphone = cleanPhone($('#fp', el).value);
         if (fphone && !ok(fphone)) return fail(L('ফোরম্যানের নম্বর সঠিক নয়', 'The foreman number is not valid'));
         const fname = $('#fn', el).value.trim();
@@ -50,12 +63,12 @@ export function openCustomerForm({ customer, onSaved }) {
           const photo_url = await getPhoto();
           let saved;
           if (isNew) {
-            const r = await rpc('create_book_customer', { p_shop: S.shop.id, p_name: name, p_phone: phone, p_foreman_name: fname || null, p_foreman_phone: fphone || null, p_photo: photo_url });
-            saved = (await run(S.sb.from('customers').select('*').eq('id', r.id))).at(0) || { id: r.id, name, phone };
+            const r = await rpc('create_book_customer', { p_shop: S.shop.id, p_name: name, p_phone: phone || null, p_foreman_name: fname || null, p_foreman_phone: fphone || null, p_photo: photo_url });
+            saved = (await run(S.sb.from('customers').select('*').eq('id', r.id))).at(0) || { id: r.id, name, phone: phone || null };
             saved.book_number = r.book_number;
             m.close(); toast(L(`বুক ${nf(r.book_number, 0)} তৈরি হয়েছে`, `Book ${nf(r.book_number, 0)} created`), { type: 'ok' });
           } else {
-            saved = (await run(S.sb.from('customers').update({ name, phone, foreman_name: fname || null, foreman_phone: fphone || null, photo_url }).eq('id', c.id).select())).at(0);
+            saved = (await run(S.sb.from('customers').update({ name, phone: phone || null, foreman_name: fname || null, foreman_phone: fphone || null, photo_url }).eq('id', c.id).select())).at(0);
             m.close(); toast(L('সংরক্ষণ হয়েছে', 'Saved'), { type: 'ok' });
           }
           onSaved && onSaved(saved);
