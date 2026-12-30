@@ -1,7 +1,174 @@
 import { S, L } from './state.js';
 import { fdate } from './ui.js';
+import { rpc } from './api.js';
 
-const QR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 29 29" shape-rendering="crispEdges"><rect x="-2" y="-2" width="29" height="29" fill="#fff"/><path fill="#0f1b3d" d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM8 0h1v1h-1zM11 0h1v1h-1zM12 0h1v1h-1zM14 0h1v1h-1zM16 0h1v1h-1zM18 0h1v1h-1zM19 0h1v1h-1zM20 0h1v1h-1zM21 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM9 1h1v1h-1zM11 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM10 2h1v1h-1zM13 2h1v1h-1zM15 2h1v1h-1zM16 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM21 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM9 3h1v1h-1zM13 3h1v1h-1zM15 3h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM21 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM8 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM14 4h1v1h-1zM16 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM21 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM9 7h1v1h-1zM11 7h1v1h-1zM13 7h1v1h-1zM16 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM14 8h1v1h-1zM15 8h1v1h-1zM16 8h1v1h-1zM17 8h1v1h-1zM20 8h1v1h-1zM22 8h1v1h-1zM23 8h1v1h-1zM24 8h1v1h-1zM0 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM13 9h1v1h-1zM14 9h1v1h-1zM15 9h1v1h-1zM19 9h1v1h-1zM20 9h1v1h-1zM21 9h1v1h-1zM22 9h1v1h-1zM23 9h1v1h-1zM0 10h1v1h-1zM2 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM12 10h1v1h-1zM13 10h1v1h-1zM15 10h1v1h-1zM17 10h1v1h-1zM18 10h1v1h-1zM19 10h1v1h-1zM20 10h1v1h-1zM21 10h1v1h-1zM24 10h1v1h-1zM0 11h1v1h-1zM3 11h1v1h-1zM4 11h1v1h-1zM8 11h1v1h-1zM9 11h1v1h-1zM10 11h1v1h-1zM11 11h1v1h-1zM14 11h1v1h-1zM16 11h1v1h-1zM18 11h1v1h-1zM19 11h1v1h-1zM20 11h1v1h-1zM21 11h1v1h-1zM22 11h1v1h-1zM23 11h1v1h-1zM24 11h1v1h-1zM0 12h1v1h-1zM1 12h1v1h-1zM3 12h1v1h-1zM6 12h1v1h-1zM9 12h1v1h-1zM11 12h1v1h-1zM12 12h1v1h-1zM15 12h1v1h-1zM18 12h1v1h-1zM19 12h1v1h-1zM24 12h1v1h-1zM0 13h1v1h-1zM1 13h1v1h-1zM4 13h1v1h-1zM5 13h1v1h-1zM8 13h1v1h-1zM9 13h1v1h-1zM14 13h1v1h-1zM15 13h1v1h-1zM16 13h1v1h-1zM17 13h1v1h-1zM20 13h1v1h-1zM23 13h1v1h-1zM0 14h1v1h-1zM1 14h1v1h-1zM4 14h1v1h-1zM6 14h1v1h-1zM10 14h1v1h-1zM11 14h1v1h-1zM12 14h1v1h-1zM13 14h1v1h-1zM14 14h1v1h-1zM15 14h1v1h-1zM18 14h1v1h-1zM20 14h1v1h-1zM21 14h1v1h-1zM22 14h1v1h-1zM23 14h1v1h-1zM24 14h1v1h-1zM0 15h1v1h-1zM2 15h1v1h-1zM5 15h1v1h-1zM7 15h1v1h-1zM8 15h1v1h-1zM10 15h1v1h-1zM11 15h1v1h-1zM15 15h1v1h-1zM16 15h1v1h-1zM17 15h1v1h-1zM19 15h1v1h-1zM21 15h1v1h-1zM22 15h1v1h-1zM24 15h1v1h-1zM0 16h1v1h-1zM2 16h1v1h-1zM3 16h1v1h-1zM6 16h1v1h-1zM9 16h1v1h-1zM14 16h1v1h-1zM15 16h1v1h-1zM16 16h1v1h-1zM17 16h1v1h-1zM18 16h1v1h-1zM19 16h1v1h-1zM20 16h1v1h-1zM22 16h1v1h-1zM23 16h1v1h-1zM8 17h1v1h-1zM9 17h1v1h-1zM11 17h1v1h-1zM12 17h1v1h-1zM13 17h1v1h-1zM16 17h1v1h-1zM20 17h1v1h-1zM22 17h1v1h-1zM23 17h1v1h-1zM0 18h1v1h-1zM1 18h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM8 18h1v1h-1zM9 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM24 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM10 19h1v1h-1zM12 19h1v1h-1zM14 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM20 19h1v1h-1zM23 19h1v1h-1zM24 19h1v1h-1zM0 20h1v1h-1zM2 20h1v1h-1zM3 20h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM8 20h1v1h-1zM10 20h1v1h-1zM12 20h1v1h-1zM13 20h1v1h-1zM14 20h1v1h-1zM15 20h1v1h-1zM16 20h1v1h-1zM17 20h1v1h-1zM18 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM0 21h1v1h-1zM2 21h1v1h-1zM3 21h1v1h-1zM4 21h1v1h-1zM6 21h1v1h-1zM8 21h1v1h-1zM14 21h1v1h-1zM15 21h1v1h-1zM16 21h1v1h-1zM17 21h1v1h-1zM18 21h1v1h-1zM23 21h1v1h-1zM24 21h1v1h-1zM0 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM6 22h1v1h-1zM10 22h1v1h-1zM12 22h1v1h-1zM14 22h1v1h-1zM16 22h1v1h-1zM20 22h1v1h-1zM21 22h1v1h-1zM22 22h1v1h-1zM23 22h1v1h-1zM24 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h1v1h-1zM10 23h1v1h-1zM14 23h1v1h-1zM18 23h1v1h-1zM19 23h1v1h-1zM20 23h1v1h-1zM22 23h1v1h-1zM23 23h1v1h-1zM24 23h1v1h-1zM0 24h1v1h-1zM1 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM5 24h1v1h-1zM6 24h1v1h-1zM8 24h1v1h-1zM9 24h1v1h-1zM13 24h1v1h-1zM14 24h1v1h-1zM16 24h1v1h-1zM18 24h1v1h-1zM21 24h1v1h-1zM24 24h1v1h-1z"/></svg>';
+const GF_EXP = new Array(512);
+const GF_LOG = new Array(256);
+(() => {
+  let x = 1;
+  for (let i = 0; i < 255; i++) { GF_EXP[i] = x; GF_LOG[x] = i; x <<= 1; if (x & 256) x ^= 0x11d; }
+  for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+})();
+const gfMul = (a, b) => (a && b ? GF_EXP[GF_LOG[a] + GF_LOG[b]] : 0);
+const rsPoly = (n) => {
+  let p = [1];
+  for (let i = 0; i < n; i++) {
+    const q = new Array(p.length + 1).fill(0);
+    for (let j = 0; j < p.length; j++) { q[j] ^= p[j]; q[j + 1] ^= gfMul(p[j], GF_EXP[i]); }
+    p = q;
+  }
+  return p;
+};
+const rsEcc = (data, n) => {
+  const g = rsPoly(n);
+  const r = new Array(n).fill(0);
+  for (const b of data) {
+    const f = b ^ r.shift();
+    r.push(0);
+    if (f) for (let i = 0; i < n; i++) r[i] ^= gfMul(g[i + 1], f);
+  }
+  return r;
+};
+const QR_VER = [null, [10, 1, 16, 0, 0], [16, 1, 28, 0, 0], [26, 1, 44, 0, 0], [18, 2, 32, 0, 0], [24, 2, 43, 0, 0], [16, 4, 27, 0, 0], [18, 4, 31, 0, 0], [22, 2, 38, 2, 39], [22, 3, 36, 2, 37], [26, 4, 43, 1, 44]];
+const QR_ALIGN = [null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+const qrData = (v) => QR_VER[v][1] * QR_VER[v][2] + QR_VER[v][3] * QR_VER[v][4];
+const bitOf = (x, i) => ((x >>> i) & 1) !== 0;
+
+export function qrMatrix(text) {
+  const bytes = [...new TextEncoder().encode(text)];
+  let ver = 1;
+  while (ver <= 10 && bytes.length > Math.floor((qrData(ver) * 8 - 4 - (ver < 10 ? 8 : 16)) / 8)) ver++;
+  if (ver > 10) throw new Error('QR text too long');
+  const [ecc, c1, d1, c2, d2] = QR_VER[ver];
+  const total = qrData(ver);
+  const bits = [];
+  const put = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push((v >>> i) & 1); };
+  put(4, 4);
+  put(bytes.length, ver < 10 ? 8 : 16);
+  bytes.forEach((b) => put(b, 8));
+  put(0, Math.min(4, total * 8 - bits.length));
+  while (bits.length % 8) bits.push(0);
+  const cw = [];
+  for (let i = 0; i < bits.length; i += 8) cw.push(parseInt(bits.slice(i, i + 8).join(''), 2));
+  for (let pad = 0xec; cw.length < total; pad ^= 0xfd) cw.push(pad);
+  const blocks = [];
+  let off = 0;
+  for (const [cnt, len] of [[c1, d1], [c2, d2]]) for (let i = 0; i < cnt; i++) { blocks.push(cw.slice(off, off + len)); off += len; }
+  const eccs = blocks.map((b) => rsEcc(b, ecc));
+  const out = [];
+  const longest = Math.max(...blocks.map((b) => b.length));
+  for (let i = 0; i < longest; i++) for (const b of blocks) if (i < b.length) out.push(b[i]);
+  for (let i = 0; i < ecc; i++) for (const e of eccs) out.push(e[i]);
+
+  const n = 17 + 4 * ver;
+  const mod = Array.from({ length: n }, () => new Array(n).fill(false));
+  const fn = Array.from({ length: n }, () => new Array(n).fill(false));
+  const setFn = (r, c, v) => { mod[r][c] = v; fn[r][c] = true; };
+  const finder = (r0, c0) => {
+    for (let dr = -1; dr <= 7; dr++) for (let dc = -1; dc <= 7; dc++) {
+      const r = r0 + dr, c = c0 + dc;
+      if (r < 0 || c < 0 || r >= n || c >= n) continue;
+      const d = Math.max(Math.abs(dr - 3), Math.abs(dc - 3));
+      setFn(r, c, d !== 2 && d !== 4);
+    }
+  };
+  finder(0, 0); finder(0, n - 7); finder(n - 7, 0);
+  for (let i = 8; i < n - 8; i++) { setFn(6, i, i % 2 === 0); setFn(i, 6, i % 2 === 0); }
+  const al = QR_ALIGN[ver];
+  for (let i = 0; i < al.length; i++) for (let j = 0; j < al.length; j++) {
+    if ((i === 0 && j === 0) || (i === 0 && j === al.length - 1) || (i === al.length - 1 && j === 0)) continue;
+    for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) setFn(al[i] + dr, al[j] + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+  }
+  const drawFormat = (mask) => {
+    const data = mask;
+    let rem = data;
+    for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+    const f = ((data << 10) | rem) ^ 0x5412;
+    for (let i = 0; i <= 5; i++) setFn(i, 8, bitOf(f, i));
+    setFn(7, 8, bitOf(f, 6)); setFn(8, 8, bitOf(f, 7)); setFn(8, 7, bitOf(f, 8));
+    for (let i = 9; i < 15; i++) setFn(8, 14 - i, bitOf(f, i));
+    for (let i = 0; i < 8; i++) setFn(8, n - 1 - i, bitOf(f, i));
+    for (let i = 8; i < 15; i++) setFn(n - 15 + i, 8, bitOf(f, i));
+    setFn(n - 8, 8, true);
+  };
+  drawFormat(0);
+  if (ver >= 7) {
+    let rem = ver;
+    for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+    const vb = (ver << 12) | rem;
+    for (let i = 0; i < 18; i++) {
+      const a = n - 11 + (i % 3), b = Math.floor(i / 3);
+      setFn(b, a, bitOf(vb, i)); setFn(a, b, bitOf(vb, i));
+    }
+  }
+  let k = 0;
+  for (let right = n - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let vert = 0; vert < n; vert++) for (let j = 0; j < 2; j++) {
+      const x = right - j;
+      const up = ((right + 1) & 2) === 0;
+      const y = up ? n - 1 - vert : vert;
+      if (!fn[y][x] && k < out.length * 8) { mod[y][x] = bitOf(out[k >>> 3], 7 - (k & 7)); k++; }
+    }
+  }
+  const MASKS = [
+    (x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
+    (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => ((x * y) % 2) + ((x * y) % 3) === 0,
+    (x, y) => ((((x * y) % 2) + ((x * y) % 3)) % 2) === 0, (x, y) => ((((x + y) % 2) + ((x * y) % 3)) % 2) === 0,
+  ];
+  const applyMask = (m) => { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (!fn[y][x] && MASKS[m](x, y)) mod[y][x] = !mod[y][x]; };
+  const penalty = () => {
+    let p = 0;
+    const line = (get) => {
+      for (let a = 0; a < n; a++) {
+        let run = 1;
+        for (let b = 1; b < n; b++) {
+          if (get(a, b) === get(a, b - 1)) { run++; if (run === 5) p += 3; else if (run > 5) p++; } else run = 1;
+        }
+        for (let b = 0; b + 11 <= n; b++) {
+          const w = []; for (let t = 0; t < 11; t++) w.push(get(a, b + t) ? 1 : 0);
+          const s = w.join('');
+          if (s === '10111010000' || s === '00001011101') p += 40;
+        }
+      }
+    };
+    line((a, b) => mod[a][b]);
+    line((a, b) => mod[b][a]);
+    let dark = 0;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      if (mod[y][x]) dark++;
+      if (x < n - 1 && y < n - 1 && mod[y][x] === mod[y][x + 1] && mod[y][x] === mod[y + 1][x] && mod[y][x] === mod[y + 1][x + 1]) p += 3;
+    }
+    p += (Math.ceil(Math.abs(dark * 20 - n * n * 10) / (n * n)) - 1) * 10;
+    return p;
+  };
+  let best = 0, bestP = Infinity;
+  for (let m = 0; m < 8; m++) {
+    applyMask(m); drawFormat(m);
+    const p = penalty();
+    if (p < bestP) { bestP = p; best = m; }
+    applyMask(m);
+  }
+  applyMask(best); drawFormat(best);
+  return mod;
+}
+
+export function qrSvg(text) {
+  const m = qrMatrix(text);
+  const n = m.length;
+  let d = '';
+  for (let y = 0; y < n; y++) {
+    let x = 0;
+    while (x < n) {
+      if (!m[y][x]) { x++; continue; }
+      let e = x;
+      while (e < n && m[y][e]) e++;
+      d += `M${x} ${y}h${e - x}v1h-${e - x}z`;
+      x = e;
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path fill="#0f1b3d" d="${d}"/></svg>`;
+}
 const SITE = 'masumcpex.com';
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -10,16 +177,30 @@ export const pdHead = (t) => `<h3 class="pd-h">${esc(t)}</h3>`;
 export const pdStats = (list) => `<div class="pd-stats">${list.map((s) => `<div><i></i><span class="k">${esc(s.k)}</span><b>${esc(s.v)}</b>${s.s ? `<small>${esc(s.s)}</small>` : ''}</div>`).join('')}</div>`;
 export const pdKv = (list) => `<div class="pd-kv">${list.map((s) => `<div><span>${esc(s.k)}</span><b>${esc(s.v)}</b></div>`).join('')}</div>`;
 
-export function printDoc({ label, title, range, party, partyName, partySub, body, id }) {
-  const sh = S.shop || {};
+export const stampText = (iso, tz) => {
+  try {
+    return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: tz || 'Asia/Kuala_Lumpur', timeZoneName: 'short' }).format(new Date(iso));
+  } catch (e) { return String(iso); }
+};
+
+export const reportUrl = (code) => new URL('portal.html?v=' + encodeURIComponent(code), location.href).href;
+
+export async function issueReport({ portal = false, params }) {
+  try {
+    const r = await rpc(portal ? 'report_register_portal' : 'report_register', params);
+    return { code: r.code, at: r.at, tz: r.tz, url: reportUrl(r.code) };
+  } catch (e) { return null; }
+}
+
+export function printDoc({ label, title, range, party, partyName, partySub, body, id, reg, shop }) {
+  const sh = shop || S.shop || {};
   const now = new Date();
-  const rid = 'R-' + String(now.getFullYear()).slice(2) + String(now.getMonth() + 1).padStart(2, '0') + String(now.getDate()).padStart(2, '0') + '-' + (id || Math.random().toString(36).slice(2, 7)).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-  const gen = fdate(now.toISOString());
+  const gen = reg ? stampText(reg.at, reg.tz) : stampText(now.toISOString(), (S.shop && S.shop.timezone) || 'Asia/Kuala_Lumpur');
   const logo = sh.logo_url ? `<img src="${esc(sh.logo_url)}" alt="">` : `<b>${esc((sh.name || 'C').trim()[0] || 'C')}</b>`;
   const old = document.getElementById('pd'); if (old) old.remove();
   const d = document.createElement('div'); d.id = 'pd';
   d.innerHTML = `<div class="pd-frame"></div>
-  <div class="pd-foot"><div class="pd-fl"><b>${SITE}</b><span>info@masumcpex.com</span></div><div class="pd-fm"><span>${L('রিপোর্ট আইডি', 'Report ID')}: ${esc(rid)}</span></div><div class="pd-fr"><span>${L('তৈরি', 'Generated')}: ${esc(gen)}</span><em>${L('ভিজিট করতে স্ক্যান করুন', 'SCAN TO VISIT')}</em></div><div class="pd-qr">${QR}</div></div>
+  <div class="pd-foot"><div class="pd-fl"><b>${SITE}</b><span>info@masumcpex.com</span></div><div class="pd-fm">${reg ? `<span>${L('রিপোর্ট আইডি', 'Report ID')}</span><b>${esc(reg.code)}</b>` : `<span>${L('যাচাইযোগ্য নয়', 'Unverified copy')}</span>`}</div><div class="pd-fr"><span>${L('তৈরি', 'Generated')}: ${esc(gen)}</span>${reg ? `<em>${L('যাচাই করতে স্ক্যান করুন', 'SCAN TO VERIFY')}</em>` : ''}</div><div class="pd-qr">${reg ? qrSvg(reg.url) : ''}</div></div>
   <table class="pd-flow"><thead><tr><td><div class="pd-sp-t"></div></td></tr></thead><tfoot><tr><td><div class="pd-sp-b"></div></td></tr></tfoot><tbody><tr><td>
     <div class="pd-top"><div class="pd-brand"><span class="pd-logo">${logo}</span><div><b>${esc(sh.name || 'CPEX Shop')}</b><small>${esc([sh.address, sh.phone].filter(Boolean).join(' · ') || L('দোকান ব্যবস্থাপনা', 'Shop management'))}</small></div></div><div class="pd-kind"><b>${esc(label)}</b><small>${esc(range || '')}</small></div></div>
     <div class="pd-rule"></div>
@@ -37,13 +218,13 @@ export function printDoc({ label, title, range, party, partyName, partySub, body
 
 import { money, nf, bookNo } from './ui.js';
 
-export function printStatement({ c, rows, stats, range }) {
+export function printStatement({ c, rows, stats, range, reg, shop }) {
   const body = pdStats(stats)
     + pdHead(L('লেনদেনের বিবরণ', 'Transaction details'))
     + (rows.length ? pdTable(
       [{ h: L('তারিখ', 'Date') }, { h: L('বিবরণ', 'Details') }, { h: L('বাকি', 'Charge'), r: 1 }, { h: L('জমা', 'Paid'), r: 1 }, { h: L('ব্যালেন্স', 'Balance'), r: 1, b: 1 }],
       rows.map((r) => Object.assign([fdate(r.date), r.detail, r.charge ? money(r.charge) : '', r.pay ? money(r.pay) : '', r.void ? '' : money(r.bal)], { _cls: r.void ? 'vd' : '' })),
       { foot: ['', L('বর্তমান মোট বাকি', 'Current total due'), '', '', money(c.balance)] }) : `<p class="pd-note">${L('কোনো লেনদেন নেই', 'No transactions')}</p>`);
-  printDoc({ label: L('বাকি খাতার স্টেটমেন্ট', 'Credit statement'), title: L('বাকি খাতার স্টেটমেন্ট', 'Credit Statement'), range: range || '', party: L('কাস্টমার', 'Customer'), partyName: c.name, partySub: [c.book_number ? bookNo(c.book_number) : '', c.phone, c.address].filter(Boolean).join(' · '), body, id: c.book_number ? 'B' + c.book_number : '' });
+  printDoc({ label: L('বাকি খাতার স্টেটমেন্ট', 'Credit statement'), title: L('বাকি খাতার স্টেটমেন্ট', 'Credit Statement'), range: range || '', party: L('কাস্টমার', 'Customer'), partyName: c.name, partySub: [c.book_number ? bookNo(c.book_number) : '', c.phone, c.address].filter(Boolean).join(' · '), body, id: c.book_number ? 'B' + c.book_number : '', reg, shop });
 }
 export { nf };

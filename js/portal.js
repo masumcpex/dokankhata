@@ -1,14 +1,16 @@
 import { S, L, setLang, setTheme, applyBrand, inEnglish } from './state.js';
 import { html, raw, icon, money, nf, qtyf, unitName, fdate, fdatetime, avatar, bookNo, on, $, $$, emptyState, loadingBox } from './ui.js';
-import { printStatement } from './printdoc.js';
+import { printStatement, issueReport, stampText } from './printdoc.js';
 import { isConfigured, initClient, explain } from './api.js';
 
 let root = document.getElementById('app');
 let extra = {};
-const token = new URLSearchParams(location.search).get('t');
+const qs = new URLSearchParams(location.search);
+const token = qs.get('t');
 let data = null, tab = 'ledger';
 
 async function main() {
+  if (qs.has('v')) return verifyMain();
   setLang(S.lang); setTheme(S.theme);
   if (!isConfigured() || !token || !/^[0-9a-f-]{36}$/i.test(token)) return fail(L('লিংকটি সঠিক নয়', 'This link is not valid'));
   root.innerHTML = loadingBox().toString();
@@ -18,7 +20,7 @@ async function main() {
     if (r.error) throw r.error;
     data = r.data;
   } catch (e) { return fail(/E:not_found/.test(String(e.message)) ? L('এই লিংকটি আর কাজ করছে না। দোকানদারের কাছ থেকে নতুন লিংক নিন।', 'This link no longer works. Ask the shop for a new one.') : explain(e)); }
-  S.shop = { timezone: 'Asia/Kuala_Lumpur' };
+  S.shop = { ...data.shop, timezone: 'Asia/Kuala_Lumpur' };
   applyBrand(data.shop.brand_color);
   document.title = data.shop.name + ' · ' + data.customer.name;
   draw();
@@ -83,19 +85,96 @@ function draw() {
     <p class="muted xs center no-print">${L('এটি শুধু দেখার পেজ। কিছু বদলানো যায় না।', 'This page is read-only.')}</p></div>`.toString();
   $('#lg').onclick = () => { setLang(S.lang === 'bn' ? 'en' : 'bn'); draw(); };
   $('#th').onclick = () => { setTheme(S.theme === 'dark' ? 'light' : 'dark'); applyBrand(sh.brand_color); draw(); };
-  $('#pr').onclick = () => inEnglish(() => {
+  $('#pr').onclick = async () => {
+    const reg = await issueReport({ portal: true, params: { p_token: token, p_range: fdate(data.today) } });
+    inEnglish(() => {
     const rows = [...asc].reverse().map((e) => ({ date: e.entry_date, detail: e.invoice_no || e.note || (e.kind === 'charge' ? L('বাকি', 'Credit') : e.kind === 'opening' ? L('পুরোনো বাকি', 'Opening balance') : e.kind === 'cash' ? L('নগদ', 'Cash') : e.kind === 'online_qr' ? L('অনলাইন', 'Online') : L('জমা', 'Payment')), charge: e.kind === 'charge' || e.kind === 'opening' ? Number(e.amount) : 0, pay: e.kind === 'payment' ? Number(e.amount) : 0, bal: e.bal, void: false }));
     printStatement({ c: { ...c, address: '' }, rows, range: fdate(data.today),
-      stats: [{ k: L('বর্তমান বাকি', 'Current due'), v: money(c.balance) }, { k: L('মোট কেনাকাটা', 'Total purchases'), v: money(c.total_purchase) }, { k: L('মোট পরিশোধ', 'Total paid'), v: money(c.total_paid) }, { k: L('মোট বিল', 'Total bills'), v: nf(data.bill_count || 0, 0) }] });
-  });
+      stats: [{ k: L('বর্তমান বাকি', 'Current due'), v: money(c.balance) }, { k: L('মোট কেনাকাটা', 'Total purchases'), v: money(c.total_purchase) }, { k: L('মোট পরিশোধ', 'Total paid'), v: money(c.total_paid) }, { k: L('মোট বিল', 'Total bills'), v: nf(data.bill_count || 0, 0) }], reg });
+    });
+  };
   if ($('#so')) $('#so').onclick = extra.signOut;
   if ($('#acc')) $('#acc').onchange = (e) => extra.onSwitch(e.target.value);
   on(root, 'click', '[data-t]', (e, b) => { tab = b.dataset.t; draw(); });
+}
+const KIND = () => ({ statement: L('কাস্টমার স্টেটমেন্ট', 'Customer statement'), invoice: L('বিল / ইনভয়েস', 'Invoice'), report: L('ব্যবসার রিপোর্ট', 'Business report'), accounts: L('সব হিসাবের রিপোর্ট', 'Complete accounts report') });
+const ROLE = () => ({ owner: L('দোকান মালিক', 'Shop owner'), manager: L('ম্যানেজার', 'Manager'), staff: L('কর্মচারী', 'Staff'), viewer: L('দর্শক', 'Viewer'), customer: L('কাস্টমার', 'Customer') });
+const ROWL = { 'Current due': ['বর্তমান বাকি'], 'Total purchases': ['মোট কেনাকাটা'], 'Total paid': ['মোট পরিশোধ'], 'Total bills': ['মোট বিল'], 'Bill total': ['বিলের মোট'], Paid: ['পরিশোধ'], Due: ['বাকি'], 'Total sales': ['মোট বিক্রি'], Expenses: ['খরচ'], Collections: ['বাকি সংগ্রহ'], 'New credit': ['নতুন বাকি'], 'Est. profit': ['আনুমানিক লাভ'], Loss: ['ক্ষতি'], 'Total expenses': ['মোট খরচ'], 'Current total due': ['মোট বাকি (এখন)'] };
+let vstate = { code: qs.get('v') || '', res: null, err: '', busy: false };
+async function verifyMain() {
+  setLang(S.lang); setTheme(S.theme);
+  document.title = L('রিপোর্ট যাচাই', 'Verify report');
+  root = document.getElementById('app');
+  if (!isConfigured()) return fail(L('সিস্টেম প্রস্তুত নয়', 'System is not configured'));
+  drawVerify();
+  if (vstate.code.trim()) doVerify();
+}
+async function doVerify() {
+  const code = vstate.code.trim();
+  if (!code) return;
+  vstate = { code, res: null, err: '', busy: true };
+  drawVerify();
+  try {
+    const sb = await initClient({ persist: false });
+    const r = await sb.rpc('report_verify', { p_code: code });
+    if (r.error) throw r.error;
+    vstate.res = r.data;
+    if (r.data && r.data.found) applyBrand(r.data.shop.brand_color);
+  } catch (e) {
+    vstate.err = /E:too_many/.test(String(e.message)) ? L('অনেকবার ভুল চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।', 'Too many attempts. Please try again in a few minutes.') : L('এখন যাচাই করা যাচ্ছে না। ইন্টারনেট দেখে আবার চেষ্টা করুন।', 'Could not verify right now. Check your connection and try again.');
+  }
+  vstate.busy = false;
+  drawVerify();
+}
+function drawVerify() {
+  const { code, res, err, busy } = vstate;
+  const row = (k, v) => html`<div class="vr-row"><span class="muted">${k}</span><b>${v}</b></div>`;
+  let body = '';
+  if (busy) body = html`<div class="center muted" style="padding:24px">${L('যাচাই হচ্ছে...', 'Verifying...')}</div>`;
+  else if (err) body = html`<div class="err-box">${err}</div>`;
+  else if (res && !res.found) body = html`<div class="vr-banner bad">${icon('alert', 'i-lg')}<div><b>${L('রিপোর্ট পাওয়া যায়নি', 'Report not found')}</b><div class="sm">${L('এই আইডি আমাদের রেকর্ডে নেই। আইডি আবার মিলিয়ে দেখুন। এটি নকল হতে পারে।', 'This ID is not in our records. Check the ID again. The document may be fake.')}</div></div></div>`;
+  else if (res) {
+    const ok = res.status === 'valid';
+    const tz = res.tz || 'Asia/Kuala_Lumpur';
+    const lab = (k) => (S.lang === 'bn' && ROWL[k] ? ROWL[k][0] : k);
+    const rows = (res.rows || []).map((r) => html`${row(lab(r[0]), r[2] ? money(r[1]) : r[1])}`);
+    let live = '';
+    if (res.now && res.kind === 'statement') {
+      const same = Number(res.now.due) === Number((res.rows || []).find((r) => r[0] === 'Current due') ? String((res.rows.find((r) => r[0] === 'Current due'))[1]).replace(/[^0-9.\-]/g, '') : NaN);
+      live = html`<div class="vr-live"><b>${L('এখনকার অবস্থা', 'Status now')}</b>${row(L('এখনকার বাকি', 'Due now'), money(res.now.due))}<div class="xs muted">${same ? L('রিপোর্ট বের হওয়ার পর থেকে বাকির অঙ্ক বদলায়নি।', 'The due amount has not changed since this report was issued.') : L('রিপোর্ট বের হওয়ার পর বাকির অঙ্ক বদলেছে। উপরের অঙ্কগুলো বের হওয়ার সময়ের।', 'The due amount has changed since this report was issued. Figures above are as of issue time.')}</div></div>`;
+    } else if (res.now && res.kind === 'invoice') {
+      live = html`<div class="vr-live"><b>${L('এখনকার অবস্থা', 'Status now')}</b>${row(L('বিল', 'Bill'), res.now.status === 'active' ? L('চালু আছে', 'Active') : L('পরে বাতিল হয়েছে', 'Cancelled later'))}${row(L('এখনকার বাকি', 'Due now'), money(res.now.due))}</div>`;
+    }
+    body = html`
+      <div class="vr-banner ${ok ? 'ok' : 'bad'}">${icon(ok ? 'check' : 'alert', 'i-lg')}<div><b>${ok ? L('যাচাই সফল: আসল রিপোর্ট', 'Verified: genuine report') : L('এই রিপোর্ট বাতিল করা হয়েছে', 'This report has been revoked')}</b><div class="sm">${ok ? L('এই রিপোর্টটি নিচের দোকান থেকে সত্যিই বের করা হয়েছে।', 'This report was issued by the shop below.') : L('দোকান এটি বাতিল করেছে। এটি আর গ্রহণযোগ্য নয়।', 'The shop has cancelled it. Do not accept it.')}</div></div></div>
+      <div class="vr-shop">${res.shop.logo_url ? html`<img src="${res.shop.logo_url}" alt="">` : html`<b>${(res.shop.name || 'C').trim()[0]}</b>`}<div><b>${res.shop.name}</b>${res.shop.phone ? html`<div class="sm muted">${res.shop.phone}</div>` : ''}</div></div>
+      <div class="vr-list">
+        ${row(L('রিপোর্টের ধরন', 'Report type'), KIND()[res.kind] || res.kind)}
+        ${row(L('রিপোর্ট আইডি', 'Report ID'), res.code)}
+        ${row(L('বের করার সময়', 'Issued at'), stampText(res.at, tz))}
+        ${row(L('বের করেছেন', 'Issued by'), ROLE()[res.by] || res.by)}
+        ${res.customer ? row(L('কাস্টমার', 'Customer'), res.customer) : ''}
+        ${res.kind === 'invoice' && res.ref ? row(L('বিল নম্বর', 'Bill no.'), res.ref) : ''}
+        ${res.range ? row(L('সময়কাল', 'Period'), res.range) : ''}
+      </div>
+      ${rows.length ? html`<div class="vr-list"><b>${L('বের হওয়ার সময়ের অঙ্ক', 'Figures at time of issue')}</b>${rows}</div>` : ''}
+      ${live}`;
+  }
+  root.innerHTML = html`<div class="center-screen"><div class="card stack" style="max-width:480px;width:100%;gap:14px">
+    <div class="row" style="justify-content:space-between"><b style="font-size:1.1rem">${icon('shield', 'i-sm')} ${L('রিপোর্ট যাচাই', 'Verify a report')}</b><button class="btn btn-ghost btn-sm" id="vlg" type="button">${S.lang === 'bn' ? 'English' : 'বাংলা'}</button></div>
+    <form id="vf" class="row" style="gap:8px"><input class="input" id="vc" style="flex:1" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="R-000000-XXXX-XXXX" value="${code}"><button class="btn btn-primary" type="submit">${L('যাচাই করুন', 'Verify')}</button></form>
+    ${body}
+    ${res || err ? html`<button class="btn btn-outline" id="vagain" type="button">${L('আরেকটি যাচাই করুন', 'Verify another')}</button>` : ''}
+    <p class="muted xs center">${L('পিডিএফের নিচে থাকা Report ID লিখুন অথবা QR কোড স্ক্যান করুন।', 'Enter the Report ID printed at the bottom of the PDF, or scan its QR code.')}</p>
+  </div></div>`.toString();
+  $('#vf').onsubmit = (e) => { e.preventDefault(); vstate.code = $('#vc').value; doVerify(); };
+  $('#vlg').onclick = () => { vstate.code = $('#vc').value; setLang(S.lang === 'bn' ? 'en' : 'bn'); drawVerify(); };
+  if ($('#vagain')) $('#vagain').onclick = () => { vstate = { code: '', res: null, err: '', busy: false }; history.replaceState(null, '', 'portal.html?v'); drawVerify(); $('#vc').focus(); };
 }
 if (location.pathname.endsWith('portal.html')) main();
 
 export function drawPortal(rootEl, d, ex = {}) {
   root = rootEl; data = d; extra = ex; tab = 'ledger';
-  if (!S.shop) S.shop = { timezone: 'Asia/Kuala_Lumpur' };
+  if (!S.shop) S.shop = { ...data.shop, timezone: 'Asia/Kuala_Lumpur' };
   applyBrand(d.shop.brand_color); draw();
 }
