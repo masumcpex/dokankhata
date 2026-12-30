@@ -672,10 +672,12 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .92rem; }
   #pd .pd-rep .card { background: transparent; border: 0; box-shadow: none; padding: 0 0 5mm; break-inside: avoid; }
   #pd .pd-rep .grid { display: block; } #pd .pd-rep .stack { display: block; } #pd .pd-rep h3 { font: 600 12pt Lora, "Hind Siliguri", serif; margin: 3mm 0 2mm; }
   #pd .pd-frame { position: fixed; inset: 6mm; border: .3mm solid #c9ad74; pointer-events: none; }
-  #pd .pd-foot { position: fixed; left: 14mm; right: 14mm; bottom: 9mm; height: 22mm; border-top: .3mm solid #0f1b3d; display: grid; grid-template-columns: 1fr 1.3fr 1.2fr 24mm; gap: 4mm; align-items: center; padding-top: 2mm; font-size: 7.5pt; }
+  #pd .pd-foot { position: fixed; left: 14mm; right: 14mm; bottom: 9mm; height: 22mm; border-top: .3mm solid #0f1b3d; display: grid; grid-template-columns: .8fr 1.5fr 1.7fr 24mm; gap: 4mm; align-items: center; padding-top: 2mm; font-size: 7.5pt; }
   #pd .pd-foot::before { content: ""; position: absolute; left: 0; top: -.9mm; width: 14mm; height: 1.5mm; background: #b8975a; }
   #pd .pd-fl b { display: block; font-size: 8pt; } #pd .pd-fl span, #pd .pd-fm span { color: #5b6478; }
   #pd .pd-fm { text-align: center; }
+  #pd .pd-fm b { display: block; font-size: 8.5pt; letter-spacing: .04em; margin-top: .8mm; }
+  #pd .pd-qr:empty { display: none; }
   #pd .pd-fr { text-align: right; color: #5b6478; display: flex; flex-direction: column; align-items: flex-end; gap: 1.5mm; }
   #pd .pd-fr em { font-style: normal; background: #b8975a; color: #fff; border-radius: 99px; padding: .6mm 3.5mm; font-size: 5.5pt; letter-spacing: .08em; font-weight: 700; }
   #pd .pd-qr { width: 21mm; height: 21mm; border: .3mm solid #0f1b3d; border-radius: 3mm; padding: 1mm; background: #fff; justify-self: end; }
@@ -722,3 +724,11 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .92rem; }
   #pd .pd-thanks { margin-top: 8mm; text-align: center; color: #5b6478; font-style: italic; }
   #pd .pd-stamp { display: inline-block; border: .5mm solid #a33a28; color: #a33a28; padding: .6mm 4mm; border-radius: 1.5mm; font-weight: 700; letter-spacing: .1em; }
 }
+.vr-banner { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: var(--r); border: 1px solid var(--line); }
+.vr-banner.ok { background: color-mix(in srgb, var(--ok, #1a7f4b) 12%, transparent); border-color: var(--ok, #1a7f4b); }
+.vr-banner.bad { background: color-mix(in srgb, var(--danger, #c0392b) 12%, transparent); border-color: var(--danger, #c0392b); }
+.vr-shop { display: flex; gap: 12px; align-items: center; }
+.vr-shop img, .vr-shop > b { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: var(--brand); color: var(--brand-ink); display: grid; place-items: center; font-size: 1.2rem; }
+.vr-list, .vr-live { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); }
+.vr-row { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.vr-row b { text-align: right; word-break: break-word; }
