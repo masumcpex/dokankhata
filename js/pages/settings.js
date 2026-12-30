@@ -1,9 +1,9 @@
 import { S, L, setLang, setTheme, applyBrand, inEnglish } from '../state.js';
-import { html, icon, on, $, toast, busy, downloadCSV, openModal, money, confirmBox, fdate } from '../ui.js';
+import { html, icon, on, $, toast, busy, downloadCSV, openModal, money, confirmBox, fdate, esc } from '../ui.js';
 import { run, rpc, fetchAll, uploadImage } from '../api.js';
 import { refreshShop } from '../app.js';
 import { custCodeDialog } from '../forms.js';
-import { printDoc, pdTable, pdStats, pdHead } from '../printdoc.js';
+import { printDoc, pdTable, pdStats, pdHead, issueReport, stampText } from '../printdoc.js';
 
 const PRESETS = [['#14604A', 'Forest'], ['#0E6F73', 'Teal'], ['#A8412C', 'Brick'], ['#8A5A0B', 'Ochre'], ['#5D6B1E', 'Olive'], ['#2B3330', 'Charcoal']];
 
@@ -28,7 +28,7 @@ export async function render(ctx) {
       <div class="row wrap"><button class="btn btn-outline" id="xall">${icon('download', 'i-sm')} ${L('সব তথ্য ডাউনলোড (CSV)', 'Download everything (CSV)')}</button></div><div class="help" id="xmsg"></div></section>
     ${S.role === 'owner' ? html`<section class="card stack"><h2>${L('হিসাবের PDF ও ডেটা মুছুন', 'Accounts PDF and delete data')}</h2>
       <p class="muted sm">${L('এখানে সব টাকার হিসাব ও বাকি খাতার হিসাব একটি PDF-এ পাবেন। পণ্য বা স্টকের তালিকা এতে থাকে না। মুছে ফেলার আগে PDF রেখে দেওয়া ভালো।', 'Get all money records and credit-book records in one PDF. Product and stock lists are not included. Keep this PDF before deleting anything.')}</p>
-      <div class="row wrap"><button class="btn btn-outline" id="apdf" type="button">${icon('download', 'i-sm')} ${L('সব হিসাবের PDF (A থেকে Z)', 'All accounts PDF (A to Z)')}</button></div><div class="help" id="apmsg"></div>
+      <div class="row wrap"><button class="btn btn-outline" id="apdf" type="button">${icon('download', 'i-sm')} ${L('সব হিসাবের PDF (A থেকে Z)', 'All accounts PDF (A to Z)')}</button><button class="btn btn-outline" id="rlist" type="button">${icon('shield', 'i-sm')} ${L('বের করা রিপোর্টের তালিকা', 'Issued reports')}</button></div><div class="help" id="apmsg"></div>
       <h3 style="margin-top:6px">${L('ডেটা মুছুন', 'Delete data')}</h3>
       <p class="muted sm">${L('প্রতিটি মোছার আগে শর্ত দেখাবে, আপনি রাজি না হলে কিছুই মুছবে না। মুছে ফেলা হিসাব ফেরত আনা যাবে না। কে কখন মুছল তার ইতিহাস অ্যাক্টিভিটি লগে থাকবে।', 'Before each deletion the terms are shown. Nothing is deleted unless you agree. Deleted records cannot be restored. The history of who deleted what stays in the Activity log.')}</p>
       <div class="stack" style="gap:8px">
@@ -95,6 +95,7 @@ export async function render(ctx) {
   });
   if (S.role === 'owner') {
     $('#apdf', el).onclick = (e) => busy(e.currentTarget, () => allAccountsPdf((t) => { $('#apmsg', el).textContent = t; }));
+    $('#rlist', el).onclick = () => reportList();
     on(el, 'click', '[data-purge]', (e, b) => purgeDialog(ctx, b.dataset.purge));
   }
 }
@@ -178,7 +179,7 @@ async function allAccountsPdf(setMsg) {
       pull('customers', 'id,name,phone,book_id,balance,total_purchase,total_paid,active', 'name'),
       pull('credit_books', 'id,number', 'number'),
     ]);
-    inEnglish(() => {
+    const doc = inEnglish(() => {
       const live = (x) => x.status === 'active';
       const sum = (a, k) => a.filter(live).reduce((t, x) => t + Number(x[k] || 0), 0);
       const cn = Object.fromEntries(custs.map((c) => [c.id, c.name]));
@@ -230,8 +231,10 @@ async function allAccountsPdf(setMsg) {
           { foot: ['', '', 'Total', money(activeCusts.reduce((t, c) => t + Number(c.total_purchase || 0), 0)), money(activeCusts.reduce((t, c) => t + Number(c.total_paid || 0), 0)), money(totalDue)] }) : none)
         + pdHead('Credit book: every entry')
         + (ledgers || none);
-      printDoc({ label: 'Accounts report', title: 'Complete Accounts Report', range: 'All records up to ' + fdate(new Date().toISOString()), party: 'Shop', partyName: S.shop.name, body, id: 'ALL' });
+      return { stats, body };
     });
+    const reg = await issueReport({ params: { p_shop: sid, p_kind: 'accounts', p_range: 'All records', p_rows: doc.stats.map((x) => [x.k, x.v, false]) } });
+    inEnglish(() => printDoc({ reg, label: 'Accounts report', title: 'Complete Accounts Report', range: 'All records up to ' + fdate(new Date().toISOString()), party: 'Shop', partyName: S.shop.name, body: doc.body, id: 'ALL' }));
     setMsg('');
   } catch (err) { setMsg(err.message); }
 }
@@ -262,4 +265,23 @@ export async function renderAccess(ctx) {
     if (!r.ok) return;
     try { await rpc('cust_revoke', { p_shop: S.shop.id, p_customer: b.dataset.rev }); toast(L('বাতিল হয়েছে', 'Revoked'), { type: 'ok' }); ctx.rerender(); } catch (err) { toast(err.message, { type: 'err' }); }
   });
+}
+
+async function reportList() {
+  const m = openModal({ title: L('বের করা রিপোর্টের তালিকা', 'Issued reports'), wide: true, body: html`<div id="rl-b" class="muted">${L('লোড হচ্ছে...', 'Loading...')}</div>` });
+  const kinds = { statement: L('কাস্টমার স্টেটমেন্ট', 'Customer statement'), invoice: L('বিল', 'Invoice'), report: L('ব্যবসার রিপোর্ট', 'Business report'), accounts: L('সব হিসাব', 'All accounts') };
+  const draw = async () => {
+    const b = m.el.querySelector('#rl-b');
+    try {
+      const list = await rpc('report_list', { p_shop: S.shop.id, p_limit: 100 });
+      b.innerHTML = list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${esc(L('আইডি', 'Report ID'))}</th><th>${esc(L('ধরন', 'Type'))}</th><th>${esc(L('সময়', 'Issued'))}</th><th></th></tr></thead><tbody>${list.map((x) => `<tr><td class="sm nowrap">${esc(x.code)}</td><td class="sm">${esc(kinds[x.kind] || x.kind)}${x.customer ? '<br><span class="muted xs">' + esc(x.customer) + '</span>' : ''}${x.ref ? '<br><span class="muted xs">' + esc(x.ref) + '</span>' : ''}</td><td class="sm">${esc(stampText(x.at, S.shop.timezone || 'Asia/Kuala_Lumpur'))}</td><td><button class="btn btn-sm ${x.status === 'valid' ? 'btn-danger' : 'btn-outline'}" data-rv="${esc(x.code)}" data-to="${x.status === 'valid' ? 1 : 0}" type="button">${esc(x.status === 'valid' ? L('বাতিল', 'Revoke') : L('আবার চালু', 'Restore'))}</button></td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${esc(L('এখনো কোনো রিপোর্ট বের হয়নি', 'No reports issued yet'))}</p>`;
+    } catch (err) { b.textContent = err.message; }
+  };
+  m.el.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-rv]');
+    if (!t) return;
+    t.disabled = true;
+    try { await rpc('report_revoke', { p_shop: S.shop.id, p_code: t.dataset.rv, p_revoke: t.dataset.to === '1' }); await draw(); } catch (err) { toast(err.message); t.disabled = false; }
+  });
+  draw();
 }

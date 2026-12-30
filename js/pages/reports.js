@@ -2,7 +2,7 @@ import { S, L, can } from '../state.js';
 import { html, icon, money, nf, qtyf, unitName, fdate, todayStr, addDays, monthStart, on, $, $$, toast, emptyState, downloadCSV } from '../ui.js';
 import { run, rpc, fetchAll } from '../api.js';
 import { barChart, donut } from '../charts.js';
-import { printDoc, pdStats } from '../printdoc.js';
+import { printDoc, pdStats, issueReport } from '../printdoc.js';
 
 export async function render(ctx) {
   const { el } = ctx; ctx.title(L('রিপোর্ট', 'Reports'));
@@ -77,7 +77,9 @@ export async function render(ctx) {
       const { p, profit } = cur;
       const stats = [{ k: L('মোট বিক্রি', 'Total sales'), v: money(p.sales), s: nf(p.bills, 0) + ' ' + L('বিল', 'bills') }, { k: L('খরচ', 'Expenses'), v: money(p.expenses) }, { k: L('বাকি সংগ্রহ', 'Collections'), v: money(p.collections) }, profit == null ? { k: L('নতুন বাকি', 'New credit'), v: money(p.new_due) } : { k: profit < 0 ? L('ক্ষতি', 'Loss') : L('আনুমানিক লাভ', 'Est. profit'), v: money(Math.abs(profit)) }];
       const clone = $('#out', el).cloneNode(true); clone.querySelectorAll('.print-only, .no-print, .rep-hero').forEach((n) => n.remove());
-      printDoc({ label: L('ব্যবসার রিপোর্ট', 'Business report'), title: L('ব্যবসার রিপোর্ট', 'Business Report'), range: fdate(f.from) + ' — ' + fdate(f.to), party: L('দোকান', 'Shop'), partyName: S.shop.name, body: pdStats(stats) + '<div class="pd-rep">' + clone.innerHTML + '</div>' });
+      const range = fdate(f.from) + ' — ' + fdate(f.to);
+      const reg = await issueReport({ params: { p_shop: S.shop.id, p_kind: 'report', p_range: range, p_rows: stats.map((x) => [x.k, x.v, false]) } });
+      printDoc({ reg, label: L('ব্যবসার রিপোর্ট', 'Business report'), title: L('ব্যবসার রিপোর্ট', 'Business Report'), range: fdate(f.from) + ' — ' + fdate(f.to), party: L('দোকান', 'Shop'), partyName: S.shop.name, body: pdStats(stats) + '<div class="pd-rep">' + clone.innerHTML + '</div>' });
     } finally { S.lang = prev; }
     if (prev !== 'en') load();
   };
