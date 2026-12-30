@@ -1,13 +1,4 @@
--- ============================================================================
--- দোকানখাতা (DokanKhata) — Multi-tenant database for Supabase (PostgreSQL)
--- Run this whole file once in: Supabase Dashboard -> SQL Editor -> New query
--- Every business table carries shop_id (the tenant id). Row Level Security (RLS)
--- makes sure a user can only touch rows of shops where they are a member.
--- All money/stock changes go through SECURITY DEFINER functions (RPC) so the
--- numbers (stock, due balance, invoice no.) can never be edited directly.
--- ============================================================================
 
--- ---------------------------------------------------------------- Tables ----
 
 create table platform_admins (
   user_id uuid primary key references auth.users(id) on delete cascade
@@ -111,9 +102,9 @@ create table customers (
   photo_url text,
   foreman_name text,
   foreman_phone text,
-  balance numeric(14,2) not null default 0,          -- current due (বর্তমান বাকি)
-  total_purchase numeric(14,2) not null default 0,   -- মোট কেনাকাটা
-  total_paid numeric(14,2) not null default 0,       -- মোট পরিশোধ
+  balance numeric(14,2) not null default 0,
+  total_purchase numeric(14,2) not null default 0,
+  total_paid numeric(14,2) not null default 0,
   portal_token uuid not null default gen_random_uuid(),
   active boolean not null default true,
   created_at timestamptz not null default now(),
@@ -272,8 +263,6 @@ create table audit_logs (
 );
 create index audit_logs_idx on audit_logs(shop_id, created_at desc);
 
--- ------------------------------------------------------- Helper functions ----
-
 create function app_role(p_shop uuid) returns text
 language sql stable security definer set search_path = public, pg_temp as $$
   select role from shop_members where shop_id = p_shop and user_id = auth.uid()
@@ -294,7 +283,6 @@ language sql stable security definer set search_path = public, pg_temp as $$
   select exists (select 1 from platform_admins where user_id = auth.uid())
 $$;
 
--- Raises when the caller does not have one of the roles; returns the role.
 create function require_role(p_shop uuid, p_roles text[]) returns text
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare v_role text;
@@ -311,8 +299,6 @@ create function shop_today(p_shop uuid) returns date
 language sql stable security definer set search_path = public, pg_temp as $$
   select (now() at time zone timezone)::date from shops where id = p_shop
 $$;
-
--- ----------------------------------------------------------- Audit trail ----
 
 create function audit_row() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -336,7 +322,6 @@ begin raise exception 'E:audit_immutable'; end $$;
 create trigger audit_logs_immutable before update or delete on audit_logs
   for each row execute function block_audit_change();
 
--- Settings columns only: routine counters (sale_seq...) do not create audit noise.
 create trigger audit_shops after insert or update of name, phone, address, logo_url, cover_url, brand_color,
   invoice_prefix, invoice_footer, allow_price_edit, allow_negative_stock on shops
   for each row execute function audit_row();
@@ -363,18 +348,11 @@ create trigger audit_expenses after insert or update or delete on expenses
 create trigger audit_stock after insert on stock_movements
   for each row execute function audit_row();
 
--- --------------------------------------------------- Shop / team functions ----
-
--- ========================================================== Access gate ====
--- Nobody can open a shop without a secret code handed out by the platform admin.
--- A code works once. After it is used, that e-mail is "approved" for good.
--- Staff invited by a shop owner can log in without a code (but cannot open shops).
-
 create table access_codes (
   id uuid primary key default gen_random_uuid(),
-  code_hash text not null unique,              -- sha256 of the normalised code; the code itself is never stored
-  hint text not null,                          -- last 4 characters, to recognise it in the list
-  email text,                                  -- optional: only this e-mail may use the code
+  code_hash text not null unique,
+  hint text not null,
+  email text,
   note text,
   created_by uuid,
   created_at timestamptz not null default now(),
@@ -388,7 +366,7 @@ create table approved_users (
   user_id uuid primary key,
   email text,
   can_create_shop boolean not null default false,
-  via text not null default 'code',            -- code | invite
+  via text not null default 'code',
   code_id uuid references access_codes(id),
   approved_at timestamptz not null default now()
 );
@@ -413,7 +391,6 @@ language sql stable security definer set search_path = public, pg_temp as $$
                             'approved', exists (select 1 from approved_users where user_id = auth.uid()))
 $$;
 
--- Returns 'ok' or 'bad'. Failed tries are counted: 5 misses in 15 minutes lock the account for a while.
 create function redeem_access_code(p_code text) returns text
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_email text := lower(coalesce(auth.jwt()->>'email','')); v_norm text; v_row access_codes;
@@ -478,7 +455,6 @@ begin
   update access_codes set revoked_at = now() where id = p_id and used_at is null and revoked_at is null;
 end $$;
 
--- Stops a user from opening NEW shops. Their existing shops keep working.
 create function admin_set_user_access(p_user uuid, p_allowed boolean) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 begin
@@ -509,7 +485,6 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_email text := lower(coalesce(auth.jwt()->>'email','')); v_n int := 0; r record;
 begin
   if auth.uid() is null or v_email = '' then return 0; end if;
-  -- only trust an e-mail address the user has confirmed
   if not exists (select 1 from auth.users where id = auth.uid() and email_confirmed_at is not null) then return 0; end if;
   for r in select * from shop_invites where lower(email) = v_email loop
     insert into shop_members(shop_id, user_id, role, display_name, email)
@@ -571,8 +546,6 @@ begin
   if not found then raise exception 'E:not_found'; end if;
 end $$;
 
--- ----------------------------------------------------------- Stock RPCs ----
-
 create function _stock_move(p_shop uuid, p_product uuid, p_change numeric, p_reason text,
                             p_ref_type text, p_ref_id uuid, p_note text, p_allow_negative boolean)
 returns numeric language plpgsql security definer set search_path = public, pg_temp as $$
@@ -611,8 +584,6 @@ begin
   return _stock_move(p_shop, p_product, p_new_qty - v_cur, 'stocktake', null, null, nullif(trim(coalesce(p_note,'')),''), true);
 end $$;
 
--- ------------------------------------------------------------- Sales RPCs ----
-
 create function create_sale(p_shop uuid, p_items jsonb, p_type text, p_customer uuid default null,
                             p_discount numeric default 0, p_paid numeric default null, p_note text default null)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
@@ -638,7 +609,6 @@ begin
     raise exception 'E:customer_required';
   end if;
 
-  -- First pass: validate & total
   for it in select * from jsonb_array_elements(p_items) loop
     v_qty := (it->>'qty')::numeric; v_price := (it->>'unit_price')::numeric;
     if v_qty is null or v_qty <= 0 or v_price is null or v_price < 0 then raise exception 'E:bad_input'; end if;
@@ -658,7 +628,6 @@ begin
     values (v_sale, p_shop, v_inv, p_type, p_customer, v_sub, v_disc, v_total, v_paid, v_due,
             nullif(trim(coalesce(p_note,'')),''), v_today, auth.uid());
 
-  -- Second pass: items + stock
   for it in select * from jsonb_array_elements(p_items) loop
     v_qty := (it->>'qty')::numeric; v_price := (it->>'unit_price')::numeric; v_line := round(v_qty * v_price, 2);
     select * into v_prod from products where id = (it->>'product_id')::uuid and shop_id = p_shop;
@@ -667,7 +636,6 @@ begin
     perform _stock_move(p_shop, v_prod.id, -v_qty, 'sale', 'sale', v_sale, v_inv, v_shop.allow_negative_stock);
   end loop;
 
-  -- Credit book
   if p_type = 'credit' then
     insert into credit_entries(shop_id, customer_id, kind, amount, note, sale_id, entry_date, created_by)
       values (p_shop, p_customer, 'charge', v_total, v_inv, v_sale, v_today, auth.uid());
@@ -709,9 +677,6 @@ begin
   update sales set status = 'void', void_reason = trim(p_reason), voided_by = auth.uid(), voided_at = now() where id = p_sale;
 end $$;
 
--- -------------------------------------------------------- Credit book RPCs ----
-
--- Daily quick entry: "আজ ২ টাকা / ৫ টাকা বাকি"
 create function add_credit_charge(p_shop uuid, p_customer uuid, p_amount numeric, p_note text default null, p_date date default null)
 returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_id uuid := gen_random_uuid(); v_today date := shop_today(p_shop);
@@ -741,7 +706,6 @@ begin
   return v_id;
 end $$;
 
--- Managers/owners can cancel any entry; the person who typed it can undo within 10 minutes.
 create function void_credit_entry(p_shop uuid, p_entry uuid, p_reason text default null) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_role text; e credit_entries;
@@ -775,8 +739,6 @@ begin
   if not found then raise exception 'E:not_found'; end if;
   return v_tok;
 end $$;
-
--- ---------------------------------------------------------- Purchase RPCs ----
 
 create function create_purchase(p_shop uuid, p_items jsonb, p_supplier uuid default null, p_supplier_name text default null,
                                 p_supplier_phone text default null, p_paid numeric default null, p_note text default null,
@@ -817,7 +779,7 @@ begin
     insert into purchase_items(shop_id, purchase_id, product_id, name, unit, qty, unit_cost, line_total)
       values (p_shop, v_id, v_prod.id, v_prod.name, v_prod.unit, v_qty, v_cost, round(v_qty * v_cost, 2));
     perform _stock_move(p_shop, v_prod.id, v_qty, 'purchase', 'purchase', v_id, v_inv, true);
-    update products set buy_price = v_cost where id = v_prod.id;   -- latest purchase price
+    update products set buy_price = v_cost where id = v_prod.id;
   end loop;
   return jsonb_build_object('id', v_id, 'invoice_no', v_inv, 'total', v_total);
 end $$;
@@ -837,9 +799,6 @@ begin
   update purchases set status = 'void', void_reason = trim(p_reason), voided_by = auth.uid(), voided_at = now() where id = p_purchase;
 end $$;
 
--- ------------------------------------------------------- Reports / stats ----
-
--- internal: numbers for one period
 create function _period(p_shop uuid, p_from date, p_to date) returns jsonb
 language sql stable security definer set search_path = public, pg_temp as $$
   select jsonb_build_object(
@@ -871,8 +830,8 @@ begin
   v_out := jsonb_build_object(
     'today', v_today,
     't', v_t, 'm', v_m,
-    'total_due', coalesce((select sum(balance) from customers where shop_id = p_shop and balance > 0), 0),
-    'due_customers', (select count(*) from customers where shop_id = p_shop and balance > 0),
+    'total_due', coalesce((select sum(balance) from customers where shop_id = p_shop and active and balance > 0), 0),
+    'due_customers', (select count(*) from customers where shop_id = p_shop and active and balance > 0),
     'product_count', (select count(*) from products where shop_id = p_shop and active),
     'stock_value', case when v_priv then coalesce((select sum(stock * buy_price) from products where shop_id = p_shop and active and stock > 0), 0) end,
     'low_stock_count', (select count(*) from products where shop_id = p_shop and active and stock <= min_stock and min_stock > 0),
@@ -927,13 +886,9 @@ begin
     'expense_by_category', coalesce((select jsonb_agg(x) from (
         select coalesce(category, '—') category, sum(amount) amount from expenses
         where shop_id = p_shop and status = 'active' and expense_date between p_from and p_to group by 1 order by 2 desc) x), '[]'::jsonb),
-    'total_due', coalesce((select sum(balance) from customers where shop_id = p_shop and balance > 0), 0)
+    'total_due', coalesce((select sum(balance) from customers where shop_id = p_shop and active and balance > 0), 0)
   );
 end $$;
-
--- ------------------------------------------------- Customer portal (read-only) ----
--- The customer opens portal.html?t=<secret token>. No account, no table access:
--- this single function returns only that customer's own data.
 
 create function portal_get(p_token uuid) returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
@@ -962,8 +917,6 @@ begin
   );
 end $$;
 
--- -------------------------------------------------------- Super admin ----
-
 create function admin_overview() returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
@@ -974,13 +927,11 @@ begin
              (select count(*) from shop_members m where m.shop_id = s.id) members,
              (select count(*) from customers c where c.shop_id = s.id) customers,
              (select count(*) from sales a where a.shop_id = s.id) sales,
-             (select coalesce(sum(balance),0) from customers c where c.shop_id = s.id) due
+             (select coalesce(sum(balance),0) from customers c where c.shop_id = s.id and c.active) due
       from shops s) x), '[]'::jsonb),
     'users', (select count(*) from auth.users)
   );
 end $$;
-
--- ====================================================== Row Level Security ====
 
 alter table platform_admins enable row level security;
 alter table shops enable row level security;
@@ -1000,7 +951,6 @@ alter table credit_entries enable row level security;
 alter table expenses enable row level security;
 alter table audit_logs enable row level security;
 
--- read: any member of the shop (platform admin may read shops list only through admin_overview)
 create policy shops_read on shops for select to authenticated using (is_member(id));
 create policy members_read on shop_members for select to authenticated using (is_member(shop_id));
 create policy invites_read on shop_invites for select to authenticated using (has_role(shop_id, array['owner']));
@@ -1018,7 +968,6 @@ create policy entries_read on credit_entries for select to authenticated using (
 create policy expenses_read on expenses for select to authenticated using (is_member(shop_id));
 create policy audit_read on audit_logs for select to authenticated using (has_role(shop_id, array['owner','manager']));
 
--- direct writes (everything else is blocked; money/stock changes use the functions above)
 create policy shops_update on shops for update to authenticated
   using (has_role(id, array['owner'])) with check (has_role(id, array['owner']));
 
@@ -1046,7 +995,6 @@ create policy expenses_insert on expenses for insert to authenticated with check
 create policy expenses_update on expenses for update to authenticated
   using (has_role(shop_id, array['owner','manager'])) with check (has_role(shop_id, array['owner','manager']));
 
--- Column-level privileges: balances, stock, invoice counters are NEVER writable directly.
 revoke all on all tables in schema public from anon, authenticated;
 revoke all on all functions in schema public from public, anon, authenticated;
 grant usage on schema public to anon, authenticated;
@@ -1065,7 +1013,6 @@ grant update (book_id, name, phone, occupation, address, photo_url, active) on c
 grant insert (shop_id, title, category, amount, expense_date, note) on expenses to authenticated;
 grant update (title, category, amount, expense_date, note, status, void_reason) on expenses to authenticated;
 
--- RPC permissions (internal helpers stay private)
 grant execute on function app_role(uuid), is_member(uuid), has_role(uuid, text[]), is_platform_admin(), shop_today(uuid) to authenticated;
 grant execute on function create_shop(text, text, text), claim_invites(), my_access(), can_create_shop(), redeem_access_code(text),
   admin_create_code(text, text, int), admin_access_overview(), admin_revoke_code(uuid), admin_set_user_access(uuid, boolean), invite_member(uuid, text, text), cancel_invite(uuid, uuid),
@@ -1078,9 +1025,6 @@ grant execute on function create_shop(text, text, text), claim_invites(), my_acc
   dashboard_stats(uuid), report_summary(uuid, date, date), admin_overview() to authenticated;
 grant execute on function portal_get(uuid) to anon, authenticated;
 
--- ================================================= বই = কাস্টমার (আপডেট ২) ====
--- প্রতিটি বাকি খাতা (বুক) একজন কাস্টমারের। নতুন বুকে সবচেয়ে ছোট খালি নম্বর নিজে থেকে বসে।
-
 create or replace function create_book_customer(p_shop uuid, p_name text, p_phone text, p_foreman_name text default null, p_foreman_phone text default null, p_photo text default null)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_name text := trim(coalesce(p_name,'')); v_phone text := regexp_replace(coalesce(p_phone,''), '[\s\-()]', '', 'g');
@@ -1092,7 +1036,6 @@ begin
   if v_phone !~ '^\+?[0-9]{7,15}$' then raise exception 'E:phone_required'; end if;
   if v_fphone is not null and v_fphone !~ '^\+?[0-9]{7,15}$' then raise exception 'E:bad_input'; end if;
   perform pg_advisory_xact_lock(hashtextextended(p_shop::text, 0));
-  -- the smallest book that has no active customer
   select b.id, b.number into v_book, v_num from credit_books b
    where b.shop_id = p_shop and not exists (select 1 from customers c where c.book_id = b.id and c.active)
    order by b.number limit 1;
@@ -1111,3 +1054,1233 @@ grant insert (foreman_name, foreman_phone) on customers to authenticated;
 grant update (foreman_name, foreman_phone) on customers to authenticated;
 revoke all on function create_book_customer(uuid, text, text, text, text, text) from public, anon;
 grant execute on function create_book_customer(uuid, text, text, text, text, text) to authenticated;
+
+alter table credit_entries drop constraint if exists credit_entries_kind_check;
+alter table credit_entries add constraint credit_entries_kind_check check (kind in ('charge','payment','cash','online_qr'));
+alter table customers add column if not exists deleted_balance numeric(14,2) not null default 0;
+
+create or replace function customers_zero_on_delete() returns trigger
+language plpgsql as $$
+begin
+  if old.active and not new.active then
+    new.deleted_balance := old.balance;
+    new.balance := 0;
+  end if;
+  return new;
+end $$;
+drop trigger if exists customers_zero_on_delete on customers;
+create trigger customers_zero_on_delete before update of active on customers
+  for each row execute function customers_zero_on_delete();
+update customers set deleted_balance = balance, balance = 0 where not active and balance <> 0;
+
+create or replace function _flow(p_shop uuid, p_from date) returns table(d date, v numeric)
+language sql stable security definer set search_path = public, pg_temp as $$
+  select sale_date, total from sales where shop_id = p_shop and status = 'active' and sale_date >= p_from
+  union all
+  select entry_date, amount from credit_entries
+   where shop_id = p_shop and status = 'active' and sale_id is null and kind in ('charge','cash','online_qr') and entry_date >= p_from
+$$;
+
+create or replace function _period(p_shop uuid, p_from date, p_to date) returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object(
+    'sales',        coalesce((select sum(v) from _flow(p_shop, p_from) where d <= p_to), 0),
+    'bills',        coalesce((select count(*) from sales where shop_id = p_shop and status = 'active' and sale_date between p_from and p_to), 0),
+    'cash_sales',   coalesce((select sum(total) from sales where shop_id = p_shop and status = 'active' and sale_type = 'cash' and sale_date between p_from and p_to), 0)
+                  + coalesce((select sum(amount) from credit_entries where shop_id = p_shop and status = 'active' and kind = 'cash' and entry_date between p_from and p_to), 0),
+    'credit_sales', coalesce((select sum(total) from sales where shop_id = p_shop and status = 'active' and sale_type = 'credit' and sale_date between p_from and p_to), 0)
+                  + coalesce((select sum(amount) from credit_entries where shop_id = p_shop and status = 'active' and kind = 'charge' and sale_id is null and entry_date between p_from and p_to), 0),
+    'online_sales', coalesce((select sum(amount) from credit_entries where shop_id = p_shop and status = 'active' and kind = 'online_qr' and entry_date between p_from and p_to), 0),
+    'cogs',         coalesce((select sum(si.qty * si.unit_cost) from sale_items si join sales s on s.id = si.sale_id
+                              where s.shop_id = p_shop and s.status = 'active' and s.sale_date between p_from and p_to), 0),
+    'purchases',    coalesce((select sum(total) from purchases where shop_id = p_shop and status = 'active' and purchase_date between p_from and p_to), 0),
+    'expenses',     coalesce((select sum(amount) from expenses where shop_id = p_shop and status = 'active' and expense_date between p_from and p_to), 0),
+    'collections',  coalesce((select sum(amount) from credit_entries where shop_id = p_shop and status = 'active' and kind = 'payment' and sale_id is null and entry_date between p_from and p_to), 0),
+    'new_due',      coalesce((select sum(due) from sales where shop_id = p_shop and status = 'active' and sale_date between p_from and p_to), 0)
+                  + coalesce((select sum(amount) from credit_entries where shop_id = p_shop and status = 'active' and kind = 'charge' and sale_id is null and entry_date between p_from and p_to), 0)
+  )
+$$;
+
+create or replace function add_credit_payment(p_shop uuid, p_customer uuid, p_amount numeric, p_note text default null, p_date date default null)
+returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_id uuid := gen_random_uuid(); v_today date := shop_today(p_shop); v_bal numeric;
+begin
+  perform require_role(p_shop, array['owner','manager','staff']);
+  if p_amount is null or p_amount <= 0 or p_amount > 100000000 then raise exception 'E:bad_input'; end if;
+  select balance into v_bal from customers where id = p_customer and shop_id = p_shop and active for update;
+  if not found then raise exception 'E:not_found'; end if;
+  if round(p_amount,2) > v_bal then raise exception 'E:overpay'; end if;
+  insert into credit_entries(id, shop_id, customer_id, kind, amount, note, entry_date, created_by)
+    values (v_id, p_shop, p_customer, 'payment', round(p_amount,2), nullif(trim(coalesce(p_note,'')),''), least(coalesce(p_date, v_today), v_today), auth.uid());
+  update customers set balance = balance - round(p_amount,2), total_paid = total_paid + round(p_amount,2) where id = p_customer;
+  return v_id;
+end $$;
+
+create or replace function add_quick_entry(p_shop uuid, p_customer uuid, p_amount numeric, p_method text, p_note text default null, p_date date default null)
+returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_id uuid := gen_random_uuid(); v_today date := shop_today(p_shop); v_amt numeric := round(coalesce(p_amount, 0), 2);
+begin
+  perform require_role(p_shop, array['owner','manager','staff']);
+  if v_amt <= 0 or v_amt > 100000000 or p_method not in ('credit','cash','online') then raise exception 'E:bad_input'; end if;
+  if p_method = 'credit' then return add_credit_charge(p_shop, p_customer, v_amt, p_note, p_date); end if;
+  perform 1 from customers where id = p_customer and shop_id = p_shop and active for update;
+  if not found then raise exception 'E:not_found'; end if;
+  insert into credit_entries(id, shop_id, customer_id, kind, amount, note, entry_date, created_by)
+    values (v_id, p_shop, p_customer, case p_method when 'cash' then 'cash' else 'online_qr' end, v_amt,
+            nullif(trim(coalesce(p_note,'')),''), least(coalesce(p_date, v_today), v_today), auth.uid());
+  update customers set total_purchase = total_purchase + v_amt, total_paid = total_paid + v_amt where id = p_customer;
+  return v_id;
+end $$;
+
+create or replace function void_credit_entry(p_shop uuid, p_entry uuid, p_reason text default null) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_role text; e credit_entries;
+begin
+  v_role := require_role(p_shop, array['owner','manager','staff']);
+  select * into e from credit_entries where id = p_entry and shop_id = p_shop for update;
+  if not found then raise exception 'E:not_found'; end if;
+  if e.status = 'void' then raise exception 'E:already_void'; end if;
+  if e.sale_id is not null then raise exception 'E:use_void_sale'; end if;
+  if v_role = 'staff' and not (e.created_by = auth.uid() and e.created_at > now() - interval '10 minutes') then
+    raise exception 'E:no_permission';
+  end if;
+  if v_role <> 'staff' and char_length(trim(coalesce(p_reason,''))) < 2 and not (e.created_by = auth.uid() and e.created_at > now() - interval '10 minutes') then
+    raise exception 'E:reason_required';
+  end if;
+  perform 1 from customers where id = e.customer_id for update;
+  update credit_entries set status = 'void', void_reason = nullif(trim(coalesce(p_reason,'')),''), voided_by = auth.uid(), voided_at = now() where id = e.id;
+  if e.kind = 'charge' then
+    update customers set balance = balance - e.amount, total_purchase = total_purchase - e.amount where id = e.customer_id;
+  elsif e.kind = 'payment' then
+    update customers set balance = balance + e.amount, total_paid = total_paid - e.amount where id = e.customer_id;
+  else
+    update customers set total_purchase = total_purchase - e.amount, total_paid = total_paid - e.amount where id = e.customer_id;
+  end if;
+end $$;
+
+create or replace function dashboard_stats(p_shop uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_role text; v_priv boolean; v_today date; v_m0 date; v_t jsonb; v_m jsonb; v_out jsonb;
+begin
+  v_role := require_role(p_shop, array['owner','manager','staff','viewer']);
+  v_priv := v_role in ('owner','manager');
+  v_today := shop_today(p_shop);
+  v_m0 := date_trunc('month', v_today)::date;
+  v_t := _period(p_shop, v_today, v_today);
+  v_m := _period(p_shop, v_m0, v_today);
+  v_out := jsonb_build_object(
+    'today', v_today,
+    't', v_t, 'm', v_m,
+    'total_due', coalesce((select sum(balance) from customers where shop_id = p_shop and active and balance > 0), 0),
+    'due_customers', (select count(*) from customers where shop_id = p_shop and active and balance > 0),
+    'product_count', (select count(*) from products where shop_id = p_shop and active),
+    'stock_value', case when v_priv then coalesce((select sum(stock * buy_price) from products where shop_id = p_shop and active and stock > 0), 0) end,
+    'low_stock_count', (select count(*) from products where shop_id = p_shop and active and stock <= min_stock and min_stock > 0),
+    'low_stock', coalesce((select jsonb_agg(x) from (
+        select id, name, unit, stock, min_stock from products
+        where shop_id = p_shop and active and min_stock > 0 and stock <= min_stock order by (stock - min_stock), name limit 8) x), '[]'::jsonb),
+    'top_due', coalesce((select jsonb_agg(x) from (
+        select c.id, c.name, c.photo_url, c.balance, b.number as book_number from customers c
+        left join credit_books b on b.id = c.book_id
+        where c.shop_id = p_shop and c.active and c.balance > 0 order by c.balance desc limit 5) x), '[]'::jsonb),
+    'series_daily', (select coalesce(jsonb_agg(jsonb_build_object('d', g.d::date, 'v', coalesce(s.v, 0)) order by g.d), '[]'::jsonb)
+        from generate_series(v_today - 29, v_today, interval '1 day') g(d)
+        left join (select d sale_date, sum(v) v from _flow(p_shop, v_today - 29) group by 1) s
+          on s.sale_date = g.d::date),
+    'series_weekly', (select coalesce(jsonb_agg(jsonb_build_object('d', g.d::date, 'v', coalesce(s.v, 0)) order by g.d), '[]'::jsonb)
+        from generate_series(date_trunc('week', v_today)::date - 77, date_trunc('week', v_today)::date, interval '7 day') g(d)
+        left join (select date_trunc('week', d)::date w, sum(v) v from _flow(p_shop, date_trunc('week', v_today)::date - 77) group by 1) s
+          on s.w = g.d::date),
+    'series_monthly', (select coalesce(jsonb_agg(jsonb_build_object('d', g.d::date, 'v', coalesce(s.v, 0)) order by g.d), '[]'::jsonb)
+        from generate_series(v_m0 - interval '11 month', v_m0, interval '1 month') g(d)
+        left join (select date_trunc('month', d)::date mth, sum(v) v from _flow(p_shop, (v_m0 - interval '11 month')::date) group by 1) s
+          on s.mth = g.d::date)
+  );
+  if not v_priv then
+    v_out := jsonb_set(v_out, '{t}', (v_out->'t') - 'cogs' - 'purchases');
+    v_out := jsonb_set(v_out, '{m}', (v_out->'m') - 'cogs' - 'purchases');
+  end if;
+  return v_out;
+end $$;
+
+create or replace function report_summary(p_shop uuid, p_from date, p_to date) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_role text; v_p jsonb;
+begin
+  v_role := require_role(p_shop, array['owner','manager','viewer']);
+  if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 1100 then raise exception 'E:bad_input'; end if;
+  v_p := _period(p_shop, p_from, p_to);
+  if v_role = 'viewer' then v_p := v_p - 'cogs' - 'purchases'; end if;
+  return jsonb_build_object(
+    'period', v_p,
+    'by_product', coalesce((select jsonb_agg(x) from (
+        select si.product_id, si.name, si.unit, sum(si.qty) qty, sum(si.line_total) revenue,
+               case when v_role = 'viewer' then null else sum(si.qty * si.unit_cost) end cost
+        from sale_items si join sales s on s.id = si.sale_id
+        where s.shop_id = p_shop and s.status = 'active' and s.sale_date between p_from and p_to
+        group by si.product_id, si.name, si.unit order by sum(si.line_total) desc limit 500) x), '[]'::jsonb),
+    'by_day', coalesce((select jsonb_agg(x order by x.d) from (
+        select f.d, coalesce(b.bills, 0) bills, f.sales, coalesce(b.due, 0) due
+        from (select d, sum(v) sales from _flow(p_shop, p_from) where d <= p_to group by 1) f
+        left join (select sale_date, count(*) bills, sum(due) due from sales
+                   where shop_id = p_shop and status = 'active' and sale_date between p_from and p_to group by 1) b on b.sale_date = f.d) x), '[]'::jsonb),
+    'expense_by_category', coalesce((select jsonb_agg(x) from (
+        select coalesce(category, '—') category, sum(amount) amount from expenses
+        where shop_id = p_shop and status = 'active' and expense_date between p_from and p_to group by 1 order by 2 desc) x), '[]'::jsonb),
+    'total_due', coalesce((select sum(balance) from customers where shop_id = p_shop and active and balance > 0), 0)
+  );
+end $$;
+
+revoke all on function _flow(uuid, date), _period(uuid, date, date) from public, anon, authenticated;
+revoke all on function add_credit_payment(uuid, uuid, numeric, text, date), add_quick_entry(uuid, uuid, numeric, text, text, date),
+  void_credit_entry(uuid, uuid, text), dashboard_stats(uuid), report_summary(uuid, date, date) from public, anon;
+grant execute on function add_credit_payment(uuid, uuid, numeric, text, date), add_quick_entry(uuid, uuid, numeric, text, text, date),
+  void_credit_entry(uuid, uuid, text), dashboard_stats(uuid), report_summary(uuid, date, date) to authenticated;
+
+notify pgrst, 'reload schema';
+
+alter table credit_entries drop constraint if exists credit_entries_kind_check;
+alter table credit_entries add constraint credit_entries_kind_check check (kind in ('charge','payment','cash','online_qr','opening'));
+alter table customers add column if not exists portal_enabled boolean not null default true;
+
+create or replace function add_opening_balance(p_shop uuid, p_customer uuid, p_amount numeric, p_note text default null, p_date date default null)
+returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_id uuid := gen_random_uuid(); v_amt numeric := round(coalesce(p_amount, 0), 2); v_today date := shop_today(p_shop);
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  if v_amt <= 0 or v_amt > 100000000 then raise exception 'E:bad_input'; end if;
+  perform 1 from customers where id = p_customer and shop_id = p_shop and active for update;
+  if not found then raise exception 'E:not_found'; end if;
+  insert into credit_entries(id, shop_id, customer_id, kind, amount, note, entry_date, created_by)
+    values (v_id, p_shop, p_customer, 'opening', v_amt, nullif(trim(coalesce(p_note,'')),''), least(coalesce(p_date, v_today), v_today), auth.uid());
+  update customers set balance = balance + v_amt where id = p_customer;
+  return v_id;
+end $$;
+
+create or replace function mark_entry_opening(p_shop uuid, p_entry uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare e credit_entries;
+begin
+  perform require_role(p_shop, array['owner']);
+  select * into e from credit_entries where id = p_entry and shop_id = p_shop for update;
+  if not found then raise exception 'E:not_found'; end if;
+  if e.kind <> 'charge' or e.sale_id is not null or e.status <> 'active' then raise exception 'E:bad_input'; end if;
+  perform 1 from customers where id = e.customer_id for update;
+  update credit_entries set kind = 'opening' where id = e.id;
+  update customers set total_purchase = total_purchase - e.amount where id = e.customer_id;
+end $$;
+
+create or replace function set_portal_enabled(p_shop uuid, p_customer uuid, p_on boolean) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  update customers set portal_enabled = coalesce(p_on, true) where id = p_customer and shop_id = p_shop;
+  if not found then raise exception 'E:not_found'; end if;
+end $$;
+
+create or replace function credit_audit(p_shop uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  return coalesce((select jsonb_agg(x order by x.name) from (
+    select c.id, c.name, c.balance, c.total_purchase, c.total_paid,
+           coalesce(sum(case when e.kind in ('opening','charge') then e.amount when e.kind = 'payment' then -e.amount else 0 end), 0) calc_balance,
+           coalesce(sum(case when e.kind in ('charge','cash','online_qr') then e.amount else 0 end), 0) calc_purchase,
+           coalesce(sum(case when e.kind in ('payment','cash','online_qr') then e.amount else 0 end), 0) calc_paid
+    from customers c left join credit_entries e on e.customer_id = c.id and e.status = 'active'
+    where c.shop_id = p_shop and c.active group by c.id) x
+    where x.balance <> x.calc_balance or x.total_purchase <> x.calc_purchase or x.total_paid <> x.calc_paid), '[]'::jsonb);
+end $$;
+
+create or replace function _cats(p_shop uuid, p_from date, p_to date) returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(x order by x.amount desc), '[]'::jsonb) from (
+    select name, sum(amount) amount from (
+      select coalesce(cat.name, '—') name, i.line_total amount
+      from sale_items i join sales s on s.id = i.sale_id left join products p on p.id = i.product_id left join categories cat on cat.id = p.category_id
+      where s.shop_id = p_shop and s.status = 'active' and s.sale_date between p_from and p_to
+      union all
+      select '#daily', e.amount from credit_entries e
+      where e.shop_id = p_shop and e.status = 'active' and e.sale_id is null and e.kind in ('charge','cash','online_qr') and e.entry_date between p_from and p_to) z
+    group by name) x
+$$;
+
+create or replace function void_credit_entry(p_shop uuid, p_entry uuid, p_reason text default null) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_role text; e credit_entries;
+begin
+  v_role := require_role(p_shop, array['owner','manager','staff']);
+  select * into e from credit_entries where id = p_entry and shop_id = p_shop for update;
+  if not found then raise exception 'E:not_found'; end if;
+  if e.status = 'void' then raise exception 'E:already_void'; end if;
+  if e.sale_id is not null then raise exception 'E:use_void_sale'; end if;
+  if e.kind = 'opening' and v_role = 'staff' then raise exception 'E:no_permission'; end if;
+  if v_role = 'staff' and not (e.created_by = auth.uid() and e.created_at > now() - interval '10 minutes') then
+    raise exception 'E:no_permission';
+  end if;
+  if v_role <> 'staff' and char_length(trim(coalesce(p_reason,''))) < 2 and not (e.created_by = auth.uid() and e.created_at > now() - interval '10 minutes') then
+    raise exception 'E:reason_required';
+  end if;
+  perform 1 from customers where id = e.customer_id for update;
+  update credit_entries set status = 'void', void_reason = nullif(trim(coalesce(p_reason,'')),''), voided_by = auth.uid(), voided_at = now() where id = e.id;
+  if e.kind = 'charge' then
+    update customers set balance = balance - e.amount, total_purchase = total_purchase - e.amount where id = e.customer_id;
+  elsif e.kind = 'opening' then
+    update customers set balance = balance - e.amount where id = e.customer_id;
+  elsif e.kind = 'payment' then
+    update customers set balance = balance + e.amount, total_paid = total_paid - e.amount where id = e.customer_id;
+  else
+    update customers set total_purchase = total_purchase - e.amount, total_paid = total_paid - e.amount where id = e.customer_id;
+  end if;
+end $$;
+
+create or replace function portal_get(p_token uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare c customers; s shops; v_book int; v_today date;
+begin
+  select * into c from customers where portal_token = p_token and active and portal_enabled;
+  if not found then raise exception 'E:not_found'; end if;
+  select * into s from shops where id = c.shop_id;
+  select number into v_book from credit_books where id = c.book_id;
+  v_today := (now() at time zone s.timezone)::date;
+  return jsonb_build_object(
+    'shop', jsonb_build_object('name', s.name, 'phone', s.phone, 'logo_url', s.logo_url, 'brand_color', s.brand_color),
+    'customer', jsonb_build_object('name', c.name, 'photo_url', c.photo_url, 'phone', c.phone, 'occupation', c.occupation,
+                                   'book_number', v_book, 'balance', c.balance, 'total_purchase', c.total_purchase, 'total_paid', c.total_paid),
+    'today', v_today,
+    'bill_count', (select count(*) from sales where customer_id = c.id and status = 'active'),
+    'entries', coalesce((select jsonb_agg(x) from (
+        select e.id, e.kind, e.amount, e.note, e.entry_date, e.created_at, sa.invoice_no
+        from credit_entries e left join sales sa on sa.id = e.sale_id
+        where e.customer_id = c.id and e.status = 'active' order by e.created_at desc limit 500) x), '[]'::jsonb),
+    'bills', coalesce((select jsonb_agg(x) from (
+        select sa.id, sa.invoice_no, sa.sale_date, sa.total, sa.paid, sa.due,
+               (select coalesce(jsonb_agg(jsonb_build_object('name', i.name, 'unit', i.unit, 'qty', i.qty, 'unit_price', i.unit_price, 'line_total', i.line_total)), '[]'::jsonb)
+                from sale_items i where i.sale_id = sa.id) items
+        from sales sa where sa.customer_id = c.id and sa.status = 'active' order by sa.created_at desc limit 100) x), '[]'::jsonb)
+  );
+end $$;
+
+create or replace function dashboard_stats(p_shop uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_role text; v_priv boolean; v_today date; v_m0 date; v_t jsonb; v_y jsonb; v_m jsonb; v_out jsonb;
+begin
+  v_role := require_role(p_shop, array['owner','manager','staff','viewer']);
+  v_priv := v_role in ('owner','manager');
+  v_today := shop_today(p_shop);
+  v_m0 := date_trunc('month', v_today)::date;
+  v_t := _period(p_shop, v_today, v_today);
+  v_m := _period(p_shop, v_m0, v_today);
+  v_y := _period(p_shop, v_today - 1, v_today - 1);
+  v_out := jsonb_build_object(
+    'today', v_today,
+    't', v_t, 'm', v_m, 'y', v_y,
+    'cat_t', _cats(p_shop, v_today, v_today), 'cat_m', _cats(p_shop, v_m0, v_today),
+    'total_due', coalesce((select sum(balance) from customers where shop_id = p_shop and active and balance > 0), 0),
+    'due_customers', (select count(*) from customers where shop_id = p_shop and active and balance > 0),
+    'product_count', (select count(*) from products where shop_id = p_shop and active),
+    'stock_value', case when v_priv then coalesce((select sum(stock * buy_price) from products where shop_id = p_shop and active and stock > 0), 0) end,
+    'low_stock_count', (select count(*) from products where shop_id = p_shop and active and stock <= min_stock and min_stock > 0),
+    'low_stock', coalesce((select jsonb_agg(x) from (
+        select id, name, unit, stock, min_stock from products
+        where shop_id = p_shop and active and min_stock > 0 and stock <= min_stock order by (stock - min_stock), name limit 8) x), '[]'::jsonb),
+    'top_due', coalesce((select jsonb_agg(x) from (
+        select c.id, c.name, c.photo_url, c.balance, b.number as book_number from customers c
+        left join credit_books b on b.id = c.book_id
+        where c.shop_id = p_shop and c.active and c.balance > 0 order by c.balance desc limit 5) x), '[]'::jsonb),
+    'series_daily', (select coalesce(jsonb_agg(jsonb_build_object('d', g.d::date, 'v', coalesce(s.v, 0)) order by g.d), '[]'::jsonb)
+        from generate_series(v_today - 29, v_today, interval '1 day') g(d)
+        left join (select d sale_date, sum(v) v from _flow(p_shop, v_today - 29) group by 1) s
+          on s.sale_date = g.d::date),
+    'series_weekly', (select coalesce(jsonb_agg(jsonb_build_object('d', g.d::date, 'v', coalesce(s.v, 0)) order by g.d), '[]'::jsonb)
+        from generate_series(date_trunc('week', v_today)::date - 77, date_trunc('week', v_today)::date, interval '7 day') g(d)
+        left join (select date_trunc('week', d)::date w, sum(v) v from _flow(p_shop, date_trunc('week', v_today)::date - 77) group by 1) s
+          on s.w = g.d::date),
+    'series_monthly', (select coalesce(jsonb_agg(jsonb_build_object('d', g.d::date, 'v', coalesce(s.v, 0)) order by g.d), '[]'::jsonb)
+        from generate_series(v_m0 - interval '11 month', v_m0, interval '1 month') g(d)
+        left join (select date_trunc('month', d)::date mth, sum(v) v from _flow(p_shop, (v_m0 - interval '11 month')::date) group by 1) s
+          on s.mth = g.d::date)
+  );
+  if not v_priv then
+    v_out := jsonb_set(v_out, '{t}', (v_out->'t') - 'cogs' - 'purchases');
+    v_out := jsonb_set(v_out, '{m}', (v_out->'m') - 'cogs' - 'purchases');
+    v_out := jsonb_set(v_out, '{y}', (v_out->'y') - 'cogs' - 'purchases');
+  end if;
+  return v_out;
+end $$;
+
+revoke all on function _cats(uuid, date, date) from public, anon, authenticated;
+revoke all on function add_opening_balance(uuid, uuid, numeric, text, date), mark_entry_opening(uuid, uuid), set_portal_enabled(uuid, uuid, boolean),
+  credit_audit(uuid), void_credit_entry(uuid, uuid, text), dashboard_stats(uuid) from public, anon;
+grant execute on function add_opening_balance(uuid, uuid, numeric, text, date), mark_entry_opening(uuid, uuid), set_portal_enabled(uuid, uuid, boolean),
+  credit_audit(uuid), void_credit_entry(uuid, uuid, text), dashboard_stats(uuid) to authenticated;
+grant execute on function portal_get(uuid) to anon, authenticated;
+
+notify pgrst, 'reload schema';
+alter table products add column if not exists barcode text;
+alter table products drop constraint if exists products_barcode_len;
+alter table products add constraint products_barcode_len check (barcode is null or char_length(barcode) between 4 and 64);
+create unique index if not exists products_barcode_uq on products(shop_id, barcode) where barcode is not null;
+grant insert (barcode) on products to authenticated;
+grant update (barcode) on products to authenticated;
+notify pgrst, 'reload schema';
+
+alter table products add column if not exists is_quick boolean not null default false;
+alter table products add column if not exists track_stock boolean not null default true;
+alter table sale_items add column if not exists category_name text;
+alter table sales add column if not exists online_paid numeric(14,2) not null default 0;
+alter table sales drop constraint if exists sales_online_paid_chk;
+alter table sales add constraint sales_online_paid_chk check (online_paid >= 0 and online_paid <= total);
+grant insert (is_quick, track_stock) on products to authenticated;
+grant update (is_quick, track_stock) on products to authenticated;
+
+drop function if exists create_sale(uuid, jsonb, text, uuid, numeric, numeric, text);
+
+create or replace function create_sale(p_shop uuid, p_items jsonb, p_type text, p_customer uuid default null,
+                            p_discount numeric default 0, p_paid numeric default null, p_note text default null, p_online numeric default 0)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_role text; v_shop shops; v_cust customers; v_prod products; it jsonb;
+  v_sale uuid := gen_random_uuid(); v_inv text; v_today date;
+  v_qty numeric; v_price numeric; v_line numeric; v_sub numeric := 0;
+  v_disc numeric; v_total numeric; v_paid numeric; v_due numeric; v_online numeric := 0; v_cat text;
+begin
+  v_role := require_role(p_shop, array['owner','manager','staff']);
+  if p_type not in ('cash','credit') then raise exception 'E:bad_input'; end if;
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'E:empty_cart'; end if;
+  if jsonb_array_length(p_items) > 200 then raise exception 'E:bad_input'; end if;
+
+  update shops set sale_seq = sale_seq + 1 where id = p_shop returning * into v_shop;
+  v_today := (now() at time zone v_shop.timezone)::date;
+  v_inv := v_shop.invoice_prefix || '-' || lpad(v_shop.sale_seq::text, 5, '0');
+
+  if p_customer is not null then
+    select * into v_cust from customers where id = p_customer and shop_id = p_shop and active for update;
+    if not found then raise exception 'E:not_found'; end if;
+  elsif p_type = 'credit' then
+    raise exception 'E:customer_required';
+  end if;
+
+  for it in select * from jsonb_array_elements(p_items) loop
+    v_qty := (it->>'qty')::numeric; v_price := (it->>'unit_price')::numeric;
+    if v_qty is null or v_qty <= 0 or v_price is null or v_price < 0 then raise exception 'E:bad_input'; end if;
+    select * into v_prod from products where id = (it->>'product_id')::uuid and shop_id = p_shop and active;
+    if not found then raise exception 'E:not_found'; end if;
+    if v_role = 'staff' and not v_shop.allow_price_edit and v_price <> v_prod.sell_price then raise exception 'E:price_locked'; end if;
+    v_sub := v_sub + round(v_qty * v_price, 2);
+  end loop;
+
+  v_disc := least(greatest(coalesce(p_discount, 0), 0), v_sub);
+  v_total := v_sub - v_disc;
+  if p_type = 'cash' then v_paid := v_total; v_online := least(greatest(coalesce(p_online, 0), 0), v_total);
+  else v_paid := least(greatest(coalesce(p_paid, 0), 0), v_total); end if;
+  v_due := v_total - v_paid;
+
+  insert into sales(id, shop_id, invoice_no, sale_type, customer_id, subtotal, discount, total, paid, due, note, sale_date, created_by, online_paid)
+    values (v_sale, p_shop, v_inv, p_type, p_customer, v_sub, v_disc, v_total, v_paid, v_due,
+            nullif(trim(coalesce(p_note,'')),''), v_today, auth.uid(), v_online);
+
+  for it in select * from jsonb_array_elements(p_items) loop
+    v_qty := (it->>'qty')::numeric; v_price := (it->>'unit_price')::numeric; v_line := round(v_qty * v_price, 2);
+    select * into v_prod from products where id = (it->>'product_id')::uuid and shop_id = p_shop;
+    select name into v_cat from categories where id = v_prod.category_id and shop_id = p_shop;
+    insert into sale_items(shop_id, sale_id, product_id, name, unit, qty, unit_price, unit_cost, line_total, category_name)
+      values (p_shop, v_sale, v_prod.id, v_prod.name, v_prod.unit, v_qty, v_price, v_prod.buy_price, v_line, v_cat);
+    if v_prod.track_stock then
+      perform _stock_move(p_shop, v_prod.id, -v_qty, 'sale', 'sale', v_sale, v_inv, v_shop.allow_negative_stock);
+    end if;
+  end loop;
+
+  if p_type = 'credit' then
+    insert into credit_entries(shop_id, customer_id, kind, amount, note, sale_id, entry_date, created_by)
+      values (p_shop, p_customer, 'charge', v_total, v_inv, v_sale, v_today, auth.uid());
+    if v_paid > 0 then
+      insert into credit_entries(shop_id, customer_id, kind, amount, note, sale_id, entry_date, created_by)
+        values (p_shop, p_customer, 'payment', v_paid, v_inv, v_sale, v_today, auth.uid());
+    end if;
+    update customers set balance = balance + v_due, total_purchase = total_purchase + v_total,
+                         total_paid = total_paid + v_paid where id = p_customer;
+  end if;
+
+  return jsonb_build_object('id', v_sale, 'invoice_no', v_inv, 'total', v_total, 'due', v_due);
+end $$;
+
+create or replace function _period(p_shop uuid, p_from date, p_to date) returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object(
+    'sales',        coalesce((select sum(v) from _flow(p_shop, p_from) where d <= p_to), 0),
+    'bills',        coalesce((select count(*) from sales where shop_id = p_shop and status = 'active' and sale_date between p_from and p_to), 0),
+    'cash_sales',   coalesce((select sum(total - online_paid) from sales where shop_id = p_shop and status = 'active' and sale_type = 'cash' and sale_date between p_from and p_to), 0)
+                  + coalesce((select sum(amount) from credit_entries where shop_id = p_shop and status = 'active' and kind = 'cash' and entry_date between p_from and p_to), 0),
+    'credit_sales', coalesce((select sum(total) from sales where shop_id = p_shop and status = 'active' and sale_type = 'credit' and sale_date between p_from and p_to), 0)
+                  + coalesce((select sum(amount) from credit_entries where shop_id = p_shop and status = 'active' and kind = 'charge' and sale_id is null and entry_date between p_from and p_to), 0),
+    'online_sales', coalesce((select sum(online_paid) from sales where shop_id = p_shop and status = 'active' and sale_type = 'cash' and sale_date between p_from and p_to), 0)
+                  + coalesce((select sum(amount) from credit_entries where shop_id = p_shop and status = 'active' and kind = 'online_qr' and entry_date between p_from and p_to), 0),
+    'cogs',         coalesce((select sum(si.qty * si.unit_cost) from sale_items si join sales s on s.id = si.sale_id
+                              where s.shop_id = p_shop and s.status = 'active' and s.sale_date between p_from and p_to), 0),
+    'purchases',    coalesce((select sum(total) from purchases where shop_id = p_shop and status = 'active' and purchase_date between p_from and p_to), 0),
+    'expenses',     coalesce((select sum(amount) from expenses where shop_id = p_shop and status = 'active' and expense_date between p_from and p_to), 0),
+    'collections',  coalesce((select sum(amount) from credit_entries where shop_id = p_shop and status = 'active' and kind = 'payment' and sale_id is null and entry_date between p_from and p_to), 0),
+    'new_due',      coalesce((select sum(due) from sales where shop_id = p_shop and status = 'active' and sale_date between p_from and p_to), 0)
+                  + coalesce((select sum(amount) from credit_entries where shop_id = p_shop and status = 'active' and kind = 'charge' and sale_id is null and entry_date between p_from and p_to), 0)
+  )
+$$;
+
+create or replace function _cats(p_shop uuid, p_from date, p_to date) returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(x order by x.amount desc), '[]'::jsonb) from (
+    select name, sum(amount) amount from (
+      select coalesce(i.category_name, cat.name, '—') name, i.line_total amount
+      from sale_items i join sales s on s.id = i.sale_id left join products p on p.id = i.product_id left join categories cat on cat.id = p.category_id
+      where s.shop_id = p_shop and s.status = 'active' and s.sale_date between p_from and p_to
+      union all
+      select '#daily', e.amount from credit_entries e
+      where e.shop_id = p_shop and e.status = 'active' and e.sale_id is null and e.kind in ('charge','cash','online_qr') and e.entry_date between p_from and p_to) z
+    group by name) x
+$$;
+
+create or replace function dashboard_stats(p_shop uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_role text; v_priv boolean; v_today date; v_m0 date; v_t jsonb; v_y jsonb; v_m jsonb; v_out jsonb;
+begin
+  v_role := require_role(p_shop, array['owner','manager','staff','viewer']);
+  v_priv := v_role in ('owner','manager');
+  v_today := shop_today(p_shop);
+  v_m0 := date_trunc('month', v_today)::date;
+  v_t := _period(p_shop, v_today, v_today);
+  v_m := _period(p_shop, v_m0, v_today);
+  v_y := _period(p_shop, v_today - 1, v_today - 1);
+  v_out := jsonb_build_object(
+    'today', v_today,
+    't', v_t, 'm', v_m, 'y', v_y,
+    'best', coalesce((select jsonb_agg(x) from (select i.name, sum(i.qty) qty, sum(i.line_total) amount from sale_items i join sales s on s.id = i.sale_id
+        where s.shop_id = p_shop and s.status = 'active' and s.sale_date between v_m0 and v_today group by i.name order by sum(i.line_total) desc limit 5) x), '[]'::jsonb),
+    'cat_t', _cats(p_shop, v_today, v_today), 'cat_m', _cats(p_shop, v_m0, v_today),
+    'total_due', coalesce((select sum(balance) from customers where shop_id = p_shop and active and balance > 0), 0),
+    'due_customers', (select count(*) from customers where shop_id = p_shop and active and balance > 0),
+    'product_count', (select count(*) from products where shop_id = p_shop and active),
+    'stock_value', case when v_priv then coalesce((select sum(stock * buy_price) from products where shop_id = p_shop and active and stock > 0), 0) end,
+    'low_stock_count', (select count(*) from products where shop_id = p_shop and active and stock <= min_stock and min_stock > 0),
+    'low_stock', coalesce((select jsonb_agg(x) from (
+        select id, name, unit, stock, min_stock from products
+        where shop_id = p_shop and active and min_stock > 0 and stock <= min_stock order by (stock - min_stock), name limit 8) x), '[]'::jsonb),
+    'top_due', coalesce((select jsonb_agg(x) from (
+        select c.id, c.name, c.photo_url, c.balance, b.number as book_number from customers c
+        left join credit_books b on b.id = c.book_id
+        where c.shop_id = p_shop and c.active and c.balance > 0 order by c.balance desc limit 5) x), '[]'::jsonb),
+    'series_daily', (select coalesce(jsonb_agg(jsonb_build_object('d', g.d::date, 'v', coalesce(s.v, 0)) order by g.d), '[]'::jsonb)
+        from generate_series(v_today - 29, v_today, interval '1 day') g(d)
+        left join (select d sale_date, sum(v) v from _flow(p_shop, v_today - 29) group by 1) s
+          on s.sale_date = g.d::date),
+    'series_weekly', (select coalesce(jsonb_agg(jsonb_build_object('d', g.d::date, 'v', coalesce(s.v, 0)) order by g.d), '[]'::jsonb)
+        from generate_series(date_trunc('week', v_today)::date - 77, date_trunc('week', v_today)::date, interval '7 day') g(d)
+        left join (select date_trunc('week', d)::date w, sum(v) v from _flow(p_shop, date_trunc('week', v_today)::date - 77) group by 1) s
+          on s.w = g.d::date),
+    'series_monthly', (select coalesce(jsonb_agg(jsonb_build_object('d', g.d::date, 'v', coalesce(s.v, 0)) order by g.d), '[]'::jsonb)
+        from generate_series(v_m0 - interval '11 month', v_m0, interval '1 month') g(d)
+        left join (select date_trunc('month', d)::date mth, sum(v) v from _flow(p_shop, (v_m0 - interval '11 month')::date) group by 1) s
+          on s.mth = g.d::date)
+  );
+  if not v_priv then
+    v_out := jsonb_set(v_out, '{t}', (v_out->'t') - 'cogs' - 'purchases');
+    v_out := jsonb_set(v_out, '{m}', (v_out->'m') - 'cogs' - 'purchases');
+    v_out := jsonb_set(v_out, '{y}', (v_out->'y') - 'cogs' - 'purchases');
+  end if;
+  return v_out;
+end $$;
+
+revoke all on function create_sale(uuid, jsonb, text, uuid, numeric, numeric, text, numeric), dashboard_stats(uuid) from public, anon;
+grant execute on function create_sale(uuid, jsonb, text, uuid, numeric, numeric, text, numeric), dashboard_stats(uuid) to authenticated;
+revoke all on function _period(uuid, date, date), _cats(uuid, date, date) from public, anon, authenticated;
+
+notify pgrst, 'reload schema';
+
+create table if not exists customer_codes (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  customer_id uuid not null,
+  code_hash text not null unique,
+  hint text not null,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  used_by uuid,
+  revoked_at timestamptz,
+  foreign key (customer_id, shop_id) references customers(id, shop_id) on delete cascade
+);
+create table if not exists customer_links (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  customer_id uuid not null,
+  user_id uuid not null,
+  email text,
+  status text not null default 'connected' check (status in ('connected','revoked')),
+  code_id uuid,
+  created_at timestamptz not null default now(),
+  revoked_at timestamptz,
+  foreign key (customer_id, shop_id) references customers(id, shop_id) on delete cascade
+);
+create unique index if not exists customer_links_book_uq on customer_links(customer_id) where status = 'connected';
+create unique index if not exists customer_links_user_uq on customer_links(user_id, customer_id) where status = 'connected';
+create index if not exists customer_codes_cust_idx on customer_codes(customer_id, created_at desc);
+alter table customer_codes enable row level security;
+alter table customer_links enable row level security;
+revoke all on customer_codes, customer_links from public, anon, authenticated;
+
+create or replace function _portal_json(p_customer uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare c customers; s shops; v_book int; v_today date;
+begin
+  select * into c from customers where id = p_customer and active;
+  if not found then raise exception 'E:not_found'; end if;
+  select * into s from shops where id = c.shop_id;
+  select number into v_book from credit_books where id = c.book_id;
+  v_today := (now() at time zone s.timezone)::date;
+  return jsonb_build_object(
+    'shop', jsonb_build_object('name', s.name, 'phone', s.phone, 'logo_url', s.logo_url, 'brand_color', s.brand_color),
+    'customer', jsonb_build_object('name', c.name, 'photo_url', c.photo_url, 'phone', c.phone, 'occupation', c.occupation,
+                                   'book_number', v_book, 'balance', c.balance, 'total_purchase', c.total_purchase, 'total_paid', c.total_paid),
+    'today', v_today,
+    'bill_count', (select count(*) from sales where customer_id = c.id and status = 'active'),
+    'entries', coalesce((select jsonb_agg(x) from (
+        select e.id, e.kind, e.amount, e.note, e.entry_date, e.created_at, sa.invoice_no
+        from credit_entries e left join sales sa on sa.id = e.sale_id
+        where e.customer_id = c.id and e.status = 'active' order by e.created_at desc limit 500) x), '[]'::jsonb),
+    'bills', coalesce((select jsonb_agg(x) from (
+        select sa.id, sa.invoice_no, sa.sale_date, sa.total, sa.paid, sa.due,
+               (select coalesce(jsonb_agg(jsonb_build_object('name', i.name, 'unit', i.unit, 'qty', i.qty, 'unit_price', i.unit_price, 'line_total', i.line_total)), '[]'::jsonb)
+                from sale_items i where i.sale_id = sa.id) items
+        from sales sa where sa.customer_id = c.id and sa.status = 'active' order by sa.created_at desc limit 100) x), '[]'::jsonb)
+  );
+end $$;
+
+create or replace function portal_get(p_token uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_id uuid;
+begin
+  select id into v_id from customers where portal_token = p_token and active and portal_enabled;
+  if not found then raise exception 'E:not_found'; end if;
+  return _portal_json(v_id);
+end $$;
+
+create or replace function cust_create_code(p_shop uuid, p_customer uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_alpha text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; v_bytes bytea := uuid_send(gen_random_uuid()); v_code text := ''; i int; v_exp timestamptz := now() + interval '24 hours';
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  perform 1 from customers where id = p_customer and shop_id = p_shop and active;
+  if not found then raise exception 'E:not_found'; end if;
+  update customer_codes set revoked_at = now() where customer_id = p_customer and used_at is null and revoked_at is null;
+  for i in 0..11 loop v_code := v_code || substr(v_alpha, 1 + (get_byte(v_bytes, i) % 31), 1); end loop;
+  insert into customer_codes(shop_id, customer_id, code_hash, hint, created_by, expires_at)
+    values (p_shop, p_customer, encode(sha256(convert_to(v_code, 'utf8')), 'hex'), right(v_code, 4), auth.uid(), v_exp);
+  return jsonb_build_object('code', substr(v_code,1,4) || '-' || substr(v_code,5,4) || '-' || substr(v_code,9,4), 'expires_at', v_exp);
+end $$;
+
+create or replace function cust_access_overview(p_shop uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  return coalesce((select jsonb_agg(x order by x.name) from (
+    select c.id, c.name, b.number as book_number,
+      (select jsonb_build_object('email', l.email, 'status', l.status, 'at', l.created_at) from customer_links l where l.customer_id = c.id order by l.created_at desc limit 1) link,
+      (select jsonb_build_object('hint', k.hint, 'created_at', k.created_at, 'expires_at', k.expires_at,
+          'status', case when k.revoked_at is not null then 'revoked' when k.used_at is not null then 'used' when k.expires_at <= now() then 'expired' else 'unused' end)
+         from customer_codes k where k.customer_id = c.id order by k.created_at desc limit 1) code
+    from customers c left join credit_books b on b.id = c.book_id
+    where c.shop_id = p_shop and c.active
+      and (exists (select 1 from customer_codes k where k.customer_id = c.id) or exists (select 1 from customer_links l where l.customer_id = c.id))) x), '[]'::jsonb);
+end $$;
+
+create or replace function cust_revoke(p_shop uuid, p_customer uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  update customer_links set status = 'revoked', revoked_at = now() where customer_id = p_customer and shop_id = p_shop and status = 'connected';
+  update customer_codes set revoked_at = now() where customer_id = p_customer and shop_id = p_shop and used_at is null and revoked_at is null;
+end $$;
+
+create or replace function cust_redeem(p_code text) returns text
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_user uuid := auth.uid(); v_norm text := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g')); k customer_codes; v_email text;
+begin
+  if v_user is null then raise exception 'E:no_permission'; end if;
+  if (select count(*) from access_attempts where user_id = v_user and at > now() - interval '15 minutes') >= 5 then return 'locked'; end if;
+  select * into k from customer_codes where code_hash = encode(sha256(convert_to(v_norm, 'utf8')), 'hex') for update;
+  if not found or k.used_at is not null or k.revoked_at is not null or k.expires_at <= now() then
+    insert into access_attempts(user_id) values (v_user);
+    return 'bad';
+  end if;
+  if exists (select 1 from customer_links where customer_id = k.customer_id and status = 'connected') then return 'taken'; end if;
+  select coalesce((select email from auth.users where id = v_user), auth.jwt() ->> 'email') into v_email;
+  update customer_codes set used_at = now(), used_by = v_user where id = k.id;
+  insert into customer_links(shop_id, customer_id, user_id, email, code_id) values (k.shop_id, k.customer_id, v_user, lower(v_email), k.id);
+  return 'ok';
+end $$;
+
+create or replace function cust_my_accounts() returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object('customer_id', c.id, 'name', c.name, 'book_number', b.number,
+           'shop_name', s.name, 'logo_url', s.logo_url, 'brand_color', s.brand_color) order by l.created_at), '[]'::jsonb)
+  from customer_links l join customers c on c.id = l.customer_id and c.active join shops s on s.id = l.shop_id
+  left join credit_books b on b.id = c.book_id
+  where l.user_id = auth.uid() and l.status = 'connected'
+$$;
+
+create or replace function cust_portal(p_customer uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if auth.uid() is null or not exists (select 1 from customer_links where customer_id = p_customer and user_id = auth.uid() and status = 'connected') then
+    raise exception 'E:no_permission';
+  end if;
+  return _portal_json(p_customer);
+end $$;
+
+revoke all on function _portal_json(uuid) from public, anon, authenticated;
+revoke all on function cust_create_code(uuid, uuid), cust_access_overview(uuid), cust_revoke(uuid, uuid), cust_redeem(text), cust_my_accounts(), cust_portal(uuid) from public, anon;
+grant execute on function cust_create_code(uuid, uuid), cust_access_overview(uuid), cust_revoke(uuid, uuid), cust_redeem(text), cust_my_accounts(), cust_portal(uuid) to authenticated;
+grant execute on function portal_get(uuid) to anon, authenticated;
+
+notify pgrst, 'reload schema';
+create table if not exists customer_invites (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  customer_id uuid not null,
+  email text not null,
+  created_at timestamptz not null default now(),
+  foreign key (customer_id, shop_id) references customers(id, shop_id) on delete cascade
+);
+create unique index if not exists customer_invites_cust_uq on customer_invites(customer_id);
+alter table customer_invites enable row level security;
+revoke all on customer_invites from public, anon, authenticated;
+
+create or replace function cust_invite_email(p_shop uuid, p_customer uuid, p_email text) returns text
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_email text := lower(trim(coalesce(p_email, ''))); v_uid uuid;
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'E:bad_input'; end if;
+  perform 1 from customers where id = p_customer and shop_id = p_shop and active;
+  if not found then raise exception 'E:not_found'; end if;
+  if exists (select 1 from customer_links where customer_id = p_customer and status = 'connected') then return 'taken'; end if;
+  select id into v_uid from auth.users where lower(email) = v_email limit 1;
+  delete from customer_invites where customer_id = p_customer;
+  if v_uid is not null then
+    insert into customer_links(shop_id, customer_id, user_id, email) values (p_shop, p_customer, v_uid, v_email)
+      on conflict do nothing;
+    return 'linked';
+  end if;
+  insert into customer_invites(shop_id, customer_id, email) values (p_shop, p_customer, v_email);
+  return 'invited';
+end $$;
+
+create or replace function cust_claim_invites() returns int
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_uid uuid := auth.uid(); v_email text; r customer_invites; n int := 0;
+begin
+  if v_uid is null then return 0; end if;
+  select lower(email) into v_email from auth.users where id = v_uid;
+  if v_email is null then return 0; end if;
+  for r in select * from customer_invites where email = v_email loop
+    if not exists (select 1 from customer_links where customer_id = r.customer_id and status = 'connected') then
+      insert into customer_links(shop_id, customer_id, user_id, email) values (r.shop_id, r.customer_id, v_uid, v_email) on conflict do nothing;
+      n := n + 1;
+    end if;
+    delete from customer_invites where id = r.id;
+  end loop;
+  return n;
+end $$;
+
+create or replace function cust_revoke(p_shop uuid, p_customer uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  update customer_links set status = 'revoked', revoked_at = now() where customer_id = p_customer and shop_id = p_shop and status = 'connected';
+  update customer_codes set revoked_at = now() where customer_id = p_customer and shop_id = p_shop and used_at is null and revoked_at is null;
+  delete from customer_invites where customer_id = p_customer and shop_id = p_shop;
+end $$;
+
+create or replace function cust_access_overview(p_shop uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  return coalesce((select jsonb_agg(x order by x.name) from (
+    select c.id, c.name, b.number as book_number,
+      (select jsonb_build_object('email', l.email, 'status', l.status, 'at', l.created_at) from customer_links l where l.customer_id = c.id order by l.created_at desc limit 1) link,
+      (select jsonb_build_object('email', i.email) from customer_invites i where i.customer_id = c.id) invite,
+      (select jsonb_build_object('hint', k.hint, 'created_at', k.created_at, 'expires_at', k.expires_at,
+          'status', case when k.revoked_at is not null then 'revoked' when k.used_at is not null then 'used' when k.expires_at <= now() then 'expired' else 'unused' end)
+         from customer_codes k where k.customer_id = c.id order by k.created_at desc limit 1) code
+    from customers c left join credit_books b on b.id = c.book_id
+    where c.shop_id = p_shop and c.active
+      and (exists (select 1 from customer_codes k where k.customer_id = c.id) or exists (select 1 from customer_links l where l.customer_id = c.id) or exists (select 1 from customer_invites i where i.customer_id = c.id))) x), '[]'::jsonb);
+end $$;
+
+revoke all on function cust_invite_email(uuid, uuid, text), cust_claim_invites() from public, anon;
+grant execute on function cust_invite_email(uuid, uuid, text), cust_claim_invites() to authenticated;
+notify pgrst, 'reload schema';
+create table if not exists master_products (
+  id uuid primary key default gen_random_uuid(),
+  barcode text not null check (char_length(barcode) between 4 and 64),
+  name text not null check (char_length(name) between 1 and 120),
+  unit text not null default 'piece' check (char_length(unit) between 1 and 20),
+  category text check (category is null or char_length(category) between 1 and 60),
+  photo_url text,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists master_products_barcode_uq on master_products(barcode);
+alter table master_products enable row level security;
+revoke all on master_products from public, anon, authenticated;
+
+create or replace function cat_admin_save(p_id uuid, p_barcode text, p_name text, p_unit text, p_category text, p_photo text, p_active boolean default true) returns uuid
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_id uuid; v_bar text := trim(coalesce(p_barcode, '')); v_name text := trim(coalesce(p_name, ''));
+begin
+  if not is_platform_admin() then raise exception 'E:no_permission'; end if;
+  if char_length(v_bar) not between 4 and 64 or char_length(v_name) not between 1 and 120 then raise exception 'E:bad_input'; end if;
+  if p_id is null then
+    insert into master_products(barcode, name, unit, category, photo_url, active)
+      values (v_bar, v_name, coalesce(nullif(trim(p_unit), ''), 'piece'), nullif(trim(coalesce(p_category, '')), ''), nullif(p_photo, ''), coalesce(p_active, true)) returning id into v_id;
+  else
+    update master_products set barcode = v_bar, name = v_name, unit = coalesce(nullif(trim(p_unit), ''), 'piece'),
+      category = nullif(trim(coalesce(p_category, '')), ''), photo_url = nullif(p_photo, ''), active = coalesce(p_active, true)
+      where id = p_id returning id into v_id;
+    if v_id is null then raise exception 'E:not_found'; end if;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function cat_admin_list(p_q text default null, p_limit int default 60, p_offset int default 0) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_q text := '%' || lower(trim(coalesce(p_q, ''))) || '%';
+begin
+  if not is_platform_admin() then raise exception 'E:no_permission'; end if;
+  return jsonb_build_object(
+    'total', (select count(*) from master_products where lower(name) like v_q or barcode like v_q),
+    'items', coalesce((select jsonb_agg(to_jsonb(x)) from (
+      select id, barcode, name, unit, category, photo_url, active from master_products
+      where lower(name) like v_q or barcode like v_q order by created_at desc limit least(greatest(p_limit, 1), 100) offset greatest(p_offset, 0)) x), '[]'::jsonb));
+end $$;
+
+create or replace function cat_categories() returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select case when auth.uid() is null then '[]'::jsonb else coalesce((select jsonb_agg(c order by c) from (select distinct category c from master_products where active and category is not null) q), '[]'::jsonb) end
+$$;
+
+create or replace function cat_search(p_shop uuid, p_q text default null, p_cat text default null, p_limit int default 60, p_offset int default 0) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_q text := '%' || lower(trim(coalesce(p_q, ''))) || '%'; v_cat text := nullif(trim(coalesce(p_cat, '')), '');
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  return jsonb_build_object(
+    'total', (select count(*) from master_products m where m.active and (v_cat is null or m.category = v_cat) and (lower(m.name) like v_q or m.barcode like v_q)),
+    'items', coalesce((select jsonb_agg(to_jsonb(x)) from (
+      select m.id, m.barcode, m.name, m.unit, m.category, m.photo_url,
+             exists (select 1 from products p where p.shop_id = p_shop and p.barcode = m.barcode and p.active) added
+      from master_products m
+      where m.active and (v_cat is null or m.category = v_cat) and (lower(m.name) like v_q or m.barcode like v_q)
+      order by m.category nulls last, m.name limit least(greatest(p_limit, 1), 100) offset greatest(p_offset, 0)) x), '[]'::jsonb));
+end $$;
+
+create or replace function cat_find(p_shop uuid, p_barcode text) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare r jsonb;
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  select to_jsonb(x) into r from (select id, barcode, name, unit, category, photo_url from master_products where active and barcode = trim(coalesce(p_barcode, '')) limit 1) x;
+  return r;
+end $$;
+
+create or replace function cat_add(p_shop uuid, p_items jsonb) returns int
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare it jsonb; m master_products; v_cat uuid; v_pid uuid; n int := 0; v_sell numeric; v_buy numeric; v_min numeric; v_stock numeric;
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) > 300 then raise exception 'E:bad_input'; end if;
+  for it in select * from jsonb_array_elements(p_items) loop
+    select * into m from master_products where id = (it->>'id')::uuid and active;
+    if not found then continue; end if;
+    v_sell := coalesce(nullif(it->>'sell_price', '')::numeric, -1);
+    if v_sell < 0 then raise exception 'E:bad_input'; end if;
+    v_buy := greatest(coalesce(nullif(it->>'buy_price', '')::numeric, 0), 0);
+    v_min := greatest(coalesce(nullif(it->>'min_stock', '')::numeric, 0), 0);
+    v_stock := coalesce(nullif(it->>'stock', '')::numeric, 0);
+    v_cat := null;
+    if m.category is not null then
+      insert into categories(shop_id, name) values (p_shop, m.category) on conflict (shop_id, name) do nothing;
+      select id into v_cat from categories where shop_id = p_shop and name = m.category;
+    end if;
+    select id into v_pid from products where shop_id = p_shop and barcode = m.barcode;
+    if v_pid is not null then
+      update products set active = true, sell_price = v_sell, buy_price = v_buy, min_stock = v_min where id = v_pid;
+    else
+      insert into products(shop_id, name, category_id, photo_url, unit, buy_price, sell_price, min_stock, barcode)
+        values (p_shop, m.name, v_cat, m.photo_url, m.unit, v_buy, v_sell, v_min, m.barcode) returning id into v_pid;
+    end if;
+    if v_stock > 0 then perform adjust_stock(p_shop, v_pid, v_stock, 'opening', null); end if;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+do $$ begin
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('catalog-assets', 'catalog-assets', true, 1048576, array['image/jpeg','image/png','image/webp'])
+  on conflict (id) do update set public = true;
+  drop policy if exists "catalog assets: admin upload" on storage.objects;
+  create policy "catalog assets: admin upload" on storage.objects for insert to authenticated
+    with check (bucket_id = 'catalog-assets' and public.is_platform_admin());
+  drop policy if exists "catalog assets: admin replace" on storage.objects;
+  create policy "catalog assets: admin replace" on storage.objects for update to authenticated
+    using (bucket_id = 'catalog-assets' and public.is_platform_admin());
+  drop policy if exists "catalog assets: admin delete" on storage.objects;
+  create policy "catalog assets: admin delete" on storage.objects for delete to authenticated
+    using (bucket_id = 'catalog-assets' and public.is_platform_admin());
+exception when others then null;
+end $$;
+
+revoke all on function cat_admin_save(uuid, text, text, text, text, text, boolean), cat_admin_list(text, int, int), cat_categories(), cat_search(uuid, text, text, int, int), cat_find(uuid, text), cat_add(uuid, jsonb) from public, anon;
+grant execute on function cat_admin_save(uuid, text, text, text, text, text, boolean), cat_admin_list(text, int, int), cat_categories(), cat_search(uuid, text, text, int, int), cat_find(uuid, text), cat_add(uuid, jsonb) to authenticated;
+notify pgrst, 'reload schema';
+create or replace function cat_admin_delete(p_id uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not is_platform_admin() then raise exception 'E:no_permission'; end if;
+  delete from master_products where id = p_id;
+end $$;
+revoke all on function cat_admin_delete(uuid) from public, anon;
+grant execute on function cat_admin_delete(uuid) to authenticated;
+notify pgrst, 'reload schema';
+
+create table if not exists catalog_hidden (
+  shop_id uuid not null references shops(id) on delete cascade,
+  product_id uuid not null references master_products(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (shop_id, product_id)
+);
+alter table catalog_hidden enable row level security;
+revoke all on catalog_hidden from anon, authenticated;
+
+drop function if exists cat_search(uuid, text, text, int, int);
+
+create or replace function cat_search(p_shop uuid, p_q text default null, p_cat text default null, p_limit int default 60, p_offset int default 0, p_tab text default 'all') returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_q text := '%' || lower(trim(coalesce(p_q, ''))) || '%'; v_cat text := nullif(trim(coalesce(p_cat, '')), ''); r jsonb;
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  if p_tab not in ('new','all','mine','hid','any') then raise exception 'E:bad_input'; end if;
+  with b as (
+    select m.id, m.barcode, m.name, m.unit, m.category, m.photo_url, m.created_at,
+           exists (select 1 from products p where p.shop_id = p_shop and p.barcode = m.barcode and p.active) as added,
+           exists (select 1 from catalog_hidden h where h.shop_id = p_shop and h.product_id = m.id) as hid,
+           (select p.sell_price from products p where p.shop_id = p_shop and p.barcode = m.barcode and p.active limit 1) as sell_price,
+           (select p.stock from products p where p.shop_id = p_shop and p.barcode = m.barcode and p.active limit 1) as stock
+    from master_products m
+    where m.active and (v_cat is null or m.category = v_cat) and (lower(m.name) like v_q or m.barcode like v_q)
+  ), f as (
+    select * from b where case p_tab
+      when 'new' then not added and not hid and created_at > now() - interval '14 days'
+      when 'all' then not added and not hid
+      when 'mine' then added
+      when 'hid' then hid and not added
+      else true end
+  )
+  select jsonb_build_object(
+    'total', (select count(*) from f),
+    'items', coalesce((select jsonb_agg(to_jsonb(x)) from (
+      select id, barcode, name, unit, category, photo_url, added, hid, sell_price, stock from f
+      order by case when p_tab = 'new' then created_at end desc nulls last, category nulls last, name
+      limit least(greatest(p_limit, 1), 100) offset greatest(p_offset, 0)) x), '[]'::jsonb))
+  into r;
+  return r;
+end $$;
+
+create or replace function cat_new_count(p_shop uuid) returns int
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  return (select count(*)::int from master_products m
+    where m.active and m.created_at > now() - interval '14 days'
+      and not exists (select 1 from products p where p.shop_id = p_shop and p.barcode = m.barcode and p.active)
+      and not exists (select 1 from catalog_hidden h where h.shop_id = p_shop and h.product_id = m.id));
+end $$;
+
+create or replace function cat_hide(p_shop uuid, p_id uuid, p_hide boolean) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform require_role(p_shop, array['owner','manager']);
+  if p_hide then
+    insert into catalog_hidden(shop_id, product_id) select p_shop, id from master_products where id = p_id on conflict do nothing;
+  else
+    delete from catalog_hidden where shop_id = p_shop and product_id = p_id;
+  end if;
+end $$;
+
+create or replace function create_sale(p_shop uuid, p_items jsonb, p_type text, p_customer uuid default null,
+                            p_discount numeric default 0, p_paid numeric default null, p_note text default null, p_online numeric default 0)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_role text; v_shop shops; v_cust customers; v_prod products; it jsonb;
+  v_sale uuid := gen_random_uuid(); v_inv text; v_today date;
+  v_qty numeric; v_price numeric; v_line numeric; v_sub numeric := 0;
+  v_disc numeric; v_total numeric; v_paid numeric; v_due numeric; v_online numeric := 0; v_cat text;
+begin
+  v_role := require_role(p_shop, array['owner','manager','staff']);
+  if p_type not in ('cash','credit') then raise exception 'E:bad_input'; end if;
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'E:empty_cart'; end if;
+  if jsonb_array_length(p_items) > 200 then raise exception 'E:bad_input'; end if;
+
+  update shops set sale_seq = sale_seq + 1 where id = p_shop returning * into v_shop;
+  v_today := (now() at time zone v_shop.timezone)::date;
+  v_inv := v_shop.invoice_prefix || '-' || lpad(v_shop.sale_seq::text, 5, '0');
+
+  if p_customer is not null then
+    select * into v_cust from customers where id = p_customer and shop_id = p_shop and active for update;
+    if not found then raise exception 'E:not_found'; end if;
+  elsif p_type = 'credit' then
+    raise exception 'E:customer_required';
+  end if;
+
+  for it in select * from jsonb_array_elements(p_items) loop
+    v_qty := (it->>'qty')::numeric; v_price := (it->>'unit_price')::numeric;
+    if v_qty is null or v_qty <= 0 or v_price is null or v_price < 0 then raise exception 'E:bad_input'; end if;
+    select * into v_prod from products where id = (it->>'product_id')::uuid and shop_id = p_shop and active;
+    if not found then raise exception 'E:not_found'; end if;
+    if v_role = 'staff' and not v_shop.allow_price_edit and v_price <> v_prod.sell_price then raise exception 'E:price_locked'; end if;
+    v_sub := v_sub + round(v_qty * v_price, 2);
+  end loop;
+
+  if v_role = 'staff' and not v_shop.allow_price_edit and coalesce(p_discount, 0) > 0 then raise exception 'E:price_locked'; end if;
+  v_disc := least(greatest(coalesce(p_discount, 0), 0), v_sub);
+  v_total := v_sub - v_disc;
+  if p_type = 'cash' then v_paid := v_total; v_online := least(greatest(coalesce(p_online, 0), 0), v_total);
+  else v_paid := least(greatest(coalesce(p_paid, 0), 0), v_total); end if;
+  v_due := v_total - v_paid;
+
+  insert into sales(id, shop_id, invoice_no, sale_type, customer_id, subtotal, discount, total, paid, due, note, sale_date, created_by, online_paid)
+    values (v_sale, p_shop, v_inv, p_type, p_customer, v_sub, v_disc, v_total, v_paid, v_due,
+            nullif(trim(coalesce(p_note,'')),''), v_today, auth.uid(), v_online);
+
+  for it in select * from jsonb_array_elements(p_items) loop
+    v_qty := (it->>'qty')::numeric; v_price := (it->>'unit_price')::numeric; v_line := round(v_qty * v_price, 2);
+    select * into v_prod from products where id = (it->>'product_id')::uuid and shop_id = p_shop;
+    select name into v_cat from categories where id = v_prod.category_id and shop_id = p_shop;
+    insert into sale_items(shop_id, sale_id, product_id, name, unit, qty, unit_price, unit_cost, line_total, category_name)
+      values (p_shop, v_sale, v_prod.id, v_prod.name, v_prod.unit, v_qty, v_price, v_prod.buy_price, v_line, v_cat);
+    if v_prod.track_stock then
+      perform _stock_move(p_shop, v_prod.id, -v_qty, 'sale', 'sale', v_sale, v_inv, v_shop.allow_negative_stock);
+    end if;
+  end loop;
+
+  if p_type = 'credit' then
+    insert into credit_entries(shop_id, customer_id, kind, amount, note, sale_id, entry_date, created_by)
+      values (p_shop, p_customer, 'charge', v_total, v_inv, v_sale, v_today, auth.uid());
+    if v_paid > 0 then
+      insert into credit_entries(shop_id, customer_id, kind, amount, note, sale_id, entry_date, created_by)
+        values (p_shop, p_customer, 'payment', v_paid, v_inv, v_sale, v_today, auth.uid());
+    end if;
+    update customers set balance = balance + v_due, total_purchase = total_purchase + v_total,
+                         total_paid = total_paid + v_paid where id = p_customer;
+  end if;
+
+  return jsonb_build_object('id', v_sale, 'invoice_no', v_inv, 'total', v_total, 'due', v_due);
+end $$;
+
+revoke all on function cat_search(uuid, text, text, int, int, text), cat_new_count(uuid), cat_hide(uuid, uuid, boolean) from public, anon;
+grant execute on function cat_search(uuid, text, text, int, int, text), cat_new_count(uuid), cat_hide(uuid, uuid, boolean) to authenticated;
+notify pgrst, 'reload schema';
+
+create or replace function create_book_customer(p_shop uuid, p_name text, p_phone text, p_foreman_name text default null, p_foreman_phone text default null, p_photo text default null)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_name text := trim(coalesce(p_name,'')); v_phone text := nullif(regexp_replace(coalesce(p_phone,''), '[\s\-()]', '', 'g'), '');
+        v_fphone text := nullif(regexp_replace(coalesce(p_foreman_phone,''), '[\s\-()]', '', 'g'), '');
+        v_book uuid; v_num int; v_id uuid;
+begin
+  perform require_role(p_shop, array['owner','manager','staff']);
+  if char_length(v_name) < 1 or char_length(v_name) > 100 then raise exception 'E:bad_input'; end if;
+  if v_phone is not null and v_phone !~ '^\+?[0-9]{7,15}$' then raise exception 'E:phone_required'; end if;
+  if v_fphone is not null and v_fphone !~ '^\+?[0-9]{7,15}$' then raise exception 'E:bad_input'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_shop::text, 0));
+  select b.id, b.number into v_book, v_num from credit_books b
+   where b.shop_id = p_shop and not exists (select 1 from customers c where c.book_id = b.id and c.active)
+   order by b.number limit 1;
+  if v_book is null then
+    select g into v_num from generate_series(1, (select coalesce(max(number),0) + 1 from credit_books where shop_id = p_shop)) g
+     where not exists (select 1 from credit_books where shop_id = p_shop and number = g) order by g limit 1;
+    insert into credit_books(shop_id, number) values (p_shop, v_num) returning id into v_book;
+  end if;
+  insert into customers(shop_id, book_id, name, phone, foreman_name, foreman_phone, photo_url)
+    values (p_shop, v_book, v_name, v_phone, nullif(trim(coalesce(p_foreman_name,'')), ''), v_fphone, nullif(p_photo,''))
+    returning id into v_id;
+  return jsonb_build_object('id', v_id, 'book_number', v_num);
+end $$;
+
+revoke all on function create_book_customer(uuid, text, text, text, text, text) from public, anon;
+grant execute on function create_book_customer(uuid, text, text, text, text, text) to authenticated;
+notify pgrst, 'reload schema';
+
+create or replace function create_sale(p_shop uuid, p_items jsonb, p_type text, p_customer uuid default null,
+                            p_discount numeric default 0, p_paid numeric default null, p_note text default null, p_online numeric default 0)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_role text; v_shop shops; v_cust customers; v_prod products; it jsonb;
+  v_sale uuid := gen_random_uuid(); v_inv text; v_today date;
+  v_qty numeric; v_price numeric; v_line numeric; v_sub numeric := 0;
+  v_disc numeric; v_total numeric; v_paid numeric; v_due numeric; v_online numeric := 0; v_cat text;
+begin
+  v_role := require_role(p_shop, array['owner','manager','staff']);
+  if p_type not in ('cash','credit') then raise exception 'E:bad_input'; end if;
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'E:empty_cart'; end if;
+  if jsonb_array_length(p_items) > 200 then raise exception 'E:bad_input'; end if;
+
+  update shops set sale_seq = sale_seq + 1 where id = p_shop returning * into v_shop;
+  v_today := (now() at time zone v_shop.timezone)::date;
+  v_inv := v_shop.invoice_prefix || '-' || lpad(v_shop.sale_seq::text, 5, '0');
+
+  if p_customer is not null then
+    select * into v_cust from customers where id = p_customer and shop_id = p_shop and active for update;
+    if not found then raise exception 'E:not_found'; end if;
+  elsif p_type = 'credit' then
+    raise exception 'E:customer_required';
+  end if;
+
+  for it in select * from jsonb_array_elements(p_items) loop
+    v_qty := (it->>'qty')::numeric; v_price := (it->>'unit_price')::numeric;
+    if v_qty is null or v_qty <= 0 or v_price is null or v_price < 0 then raise exception 'E:bad_input'; end if;
+    select * into v_prod from products where id = (it->>'product_id')::uuid and shop_id = p_shop and active;
+    if not found then raise exception 'E:not_found'; end if;
+    if v_role = 'staff' and not v_shop.allow_price_edit and v_price <> v_prod.sell_price then raise exception 'E:price_locked'; end if;
+    v_sub := v_sub + round(v_qty * v_price, 2);
+  end loop;
+
+  if v_role = 'staff' and not v_shop.allow_price_edit and coalesce(p_discount, 0) > 0 then raise exception 'E:price_locked'; end if;
+  v_disc := least(greatest(coalesce(p_discount, 0), 0), v_sub);
+  v_total := v_sub - v_disc;
+  if p_type = 'credit' and v_total <= 0 then raise exception 'E:bad_input'; end if;
+  if p_type = 'cash' then v_paid := v_total; v_online := least(greatest(coalesce(p_online, 0), 0), v_total);
+  else v_paid := least(greatest(coalesce(p_paid, 0), 0), v_total); end if;
+  v_due := v_total - v_paid;
+
+  insert into sales(id, shop_id, invoice_no, sale_type, customer_id, subtotal, discount, total, paid, due, note, sale_date, created_by, online_paid)
+    values (v_sale, p_shop, v_inv, p_type, p_customer, v_sub, v_disc, v_total, v_paid, v_due,
+            nullif(trim(coalesce(p_note,'')),''), v_today, auth.uid(), v_online);
+
+  for it in select * from jsonb_array_elements(p_items) loop
+    v_qty := (it->>'qty')::numeric; v_price := (it->>'unit_price')::numeric; v_line := round(v_qty * v_price, 2);
+    select * into v_prod from products where id = (it->>'product_id')::uuid and shop_id = p_shop;
+    select name into v_cat from categories where id = v_prod.category_id and shop_id = p_shop;
+    insert into sale_items(shop_id, sale_id, product_id, name, unit, qty, unit_price, unit_cost, line_total, category_name)
+      values (p_shop, v_sale, v_prod.id, v_prod.name, v_prod.unit, v_qty, v_price, v_prod.buy_price, v_line, v_cat);
+    if v_prod.track_stock then
+      perform _stock_move(p_shop, v_prod.id, -v_qty, 'sale', 'sale', v_sale, v_inv, v_shop.allow_negative_stock);
+    end if;
+  end loop;
+
+  if p_type = 'credit' then
+    insert into credit_entries(shop_id, customer_id, kind, amount, note, sale_id, entry_date, created_by)
+      values (p_shop, p_customer, 'charge', v_total, v_inv, v_sale, v_today, auth.uid());
+    if v_paid > 0 then
+      insert into credit_entries(shop_id, customer_id, kind, amount, note, sale_id, entry_date, created_by)
+        values (p_shop, p_customer, 'payment', v_paid, v_inv, v_sale, v_today, auth.uid());
+    end if;
+    update customers set balance = balance + v_due, total_purchase = total_purchase + v_total,
+                         total_paid = total_paid + v_paid where id = p_customer;
+  end if;
+
+  return jsonb_build_object('id', v_sale, 'invoice_no', v_inv, 'total', v_total, 'due', v_due);
+end $$;
+
+notify pgrst, 'reload schema';
+create or replace function purge_credit_entry(p_shop uuid, p_entry uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare e credit_entries;
+begin
+  perform require_role(p_shop, array['owner']);
+  select * into e from credit_entries where id = p_entry and shop_id = p_shop for update;
+  if not found then raise exception 'E:not_found'; end if;
+  if e.sale_id is not null then raise exception 'E:use_void_sale'; end if;
+  perform 1 from customers where id = e.customer_id for update;
+  if e.status = 'active' then
+    if e.kind = 'charge' then
+      update customers set balance = balance - e.amount, total_purchase = total_purchase - e.amount where id = e.customer_id;
+    elsif e.kind = 'opening' then
+      update customers set balance = balance - e.amount where id = e.customer_id;
+    elsif e.kind = 'payment' then
+      update customers set balance = balance + e.amount, total_paid = total_paid - e.amount where id = e.customer_id;
+    else
+      update customers set total_purchase = total_purchase - e.amount, total_paid = total_paid - e.amount where id = e.customer_id;
+    end if;
+  end if;
+  delete from credit_entries where id = e.id;
+end $$;
+
+revoke all on function purge_credit_entry(uuid, uuid) from public, anon;
+grant execute on function purge_credit_entry(uuid, uuid) to authenticated;
+
+notify pgrst, 'reload schema';
+create or replace function purge_data(p_shop uuid, p_scope text, p_confirm text default null) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_today date; v_from date; v_to date;
+  v_sales int := 0; v_pur int := 0; v_exp int := 0; v_ent int := 0; n int;
+  v_sale_ids uuid[]; v_cust uuid[] := '{}';
+begin
+  perform require_role(p_shop, array['owner']);
+  if p_scope not in ('today','month','money','book','everything') then raise exception 'E:bad_input'; end if;
+  if p_scope in ('book','everything') and coalesce(p_confirm,'') <> 'DELETE' then raise exception 'E:bad_input'; end if;
+  perform 1 from shops where id = p_shop for update;
+  v_today := shop_today(p_shop);
+  if p_scope = 'today' then v_from := v_today; v_to := v_today;
+  elsif p_scope = 'month' then v_from := date_trunc('month', v_today)::date; v_to := v_today;
+  else v_from := date '1900-01-01'; v_to := date '9999-12-31'; end if;
+
+  if p_scope in ('today','month','money','everything') then
+    select coalesce(array_agg(id), '{}') into v_sale_ids from sales where shop_id = p_shop and sale_date between v_from and v_to;
+    select coalesce(array_agg(distinct customer_id), '{}') into v_cust from credit_entries where shop_id = p_shop and sale_id = any(v_sale_ids);
+    delete from credit_entries where shop_id = p_shop and sale_id = any(v_sale_ids);
+    get diagnostics n = row_count; v_ent := v_ent + n;
+    delete from sales where shop_id = p_shop and id = any(v_sale_ids);
+    get diagnostics v_sales = row_count;
+    delete from purchases where shop_id = p_shop and purchase_date between v_from and v_to;
+    get diagnostics v_pur = row_count;
+    delete from expenses where shop_id = p_shop and expense_date between v_from and v_to;
+    get diagnostics v_exp = row_count;
+  end if;
+
+  if p_scope in ('book','everything') then
+    select coalesce(array_agg(distinct customer_id), '{}') || v_cust into v_cust from credit_entries where shop_id = p_shop and (p_scope = 'everything' or sale_id is null);
+    delete from credit_entries where shop_id = p_shop and (p_scope = 'everything' or sale_id is null);
+    get diagnostics n = row_count; v_ent := v_ent + n;
+  end if;
+
+  update customers cu set
+    balance = coalesce(x.b, 0), total_purchase = coalesce(x.tp, 0), total_paid = coalesce(x.tpd, 0)
+  from (
+    select c2.id,
+      sum(case when e.kind in ('opening','charge') then e.amount when e.kind = 'payment' then -e.amount else 0 end) b,
+      sum(case when e.kind in ('charge','cash','online_qr') then e.amount else 0 end) tp,
+      sum(case when e.kind in ('payment','cash','online_qr') then e.amount else 0 end) tpd
+    from customers c2 left join credit_entries e on e.customer_id = c2.id and e.status = 'active'
+    where c2.shop_id = p_shop and c2.active and c2.id = any(v_cust)
+    group by c2.id
+  ) x where cu.id = x.id;
+
+  if p_scope in ('book','everything') then
+    update customers set deleted_balance = 0 where shop_id = p_shop and not active;
+  end if;
+  if p_scope in ('money','everything') then
+    update shops set sale_seq = 0, purchase_seq = 0 where id = p_shop;
+  end if;
+
+  return jsonb_build_object('sales', v_sales, 'purchases', v_pur, 'expenses', v_exp, 'entries', v_ent);
+end $$;
+
+revoke all on function purge_data(uuid, text, text) from public, anon;
+grant execute on function purge_data(uuid, text, text) to authenticated;
+
+notify pgrst, 'reload schema';
