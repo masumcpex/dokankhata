@@ -1,4 +1,3 @@
-// Shared dialogs: customer form, customer picker, photo field
 import { S, L, can } from './state.js';
 import { toLatin, html, raw, icon, money, avatar, bookNo, openModal, toast, busy, on, $, debounce, emptyState, nf } from './ui.js';
 import { run, uploadImage } from './api.js';
@@ -21,7 +20,6 @@ export const photoField = (current, name = L('ছবি', 'Photo')) => html`<div
   <label class="btn btn-outline btn-sm" style="cursor:pointer">${icon('upload', 'i-sm')} ${L('ছবি বাছুন', 'Choose photo')}<input type="file" id="ph-file" accept="image/*" hidden></label>
   <button type="button" class="btn btn-ghost btn-sm ${current ? '' : 'hidden'}" id="ph-clear">${L('মুছুন', 'Remove')}</button></div></div>`;
 
-// wires the photo field inside a root; returns async () => url|null (uploads if a new file was picked)
 export function bindPhoto(root, current) {
   let file = null, cleared = false;
   const prev = $('#ph-prev', root), clr = $('#ph-clear', root);
@@ -80,7 +78,6 @@ export function openCustomerForm({ customer, onSaved }) {
   });
 }
 
-// Pick a customer (search by name / phone / book number). Resolves with the customer or null.
 export function pickCustomer({ customers, books, onNew }) {
   return new Promise((resolve) => {
     let picked = false;
@@ -109,7 +106,6 @@ export function pickCustomer({ customers, books, onNew }) {
   });
 }
 
-// ---- credit book entry dialogs (used by the credit list and the customer page) ----
 import { toNum, todayStr, r2 } from './ui.js';
 import { rpc } from './api.js';
 

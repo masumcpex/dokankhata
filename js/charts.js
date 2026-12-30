@@ -1,4 +1,3 @@
-// Tiny dependency-free SVG bar chart
 import { S } from './state.js';
 const compact = (v) => new Intl.NumberFormat(S.lang === 'bn' ? 'bn-BD-u-nu-latn' : 'en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(v);
 function niceStep(max, ticks) {

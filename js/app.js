@@ -1,4 +1,3 @@
-// App boot, authentication, shell (sidebar / top bar / bottom bar) and router
 import { S, L, setLang, setTheme, applyBrand, can, ROLE_LABEL } from './state.js';
 import { mailto, html, raw, icon, $, $$, on, toast, openModal, busy, avatar, loadingBox, emptyState, legalLinks, userPhoto, LINKS } from './ui.js';
 import { CONFIG } from './config.js';
@@ -6,10 +5,9 @@ import { isConfigured, initClient, run, rpc, explain } from './api.js';
 
 const root = document.getElementById('app');
 
-// ------------------------------------------------------------------ boot ----
 async function boot() {
   const jm = /^#\/join\?c=([A-Za-z0-9-]{8,20})/.exec(location.hash);
-  if (jm) { try { localStorage.setItem('dk_join', jm[1].toUpperCase()); } catch (e) { /* storage blocked */ } history.replaceState(null, '', location.pathname + location.search); }
+  if (jm) { try { localStorage.setItem('dk_join', jm[1].toUpperCase()); } catch (e) { } history.replaceState(null, '', location.pathname + location.search); }
   setLang(S.lang); setTheme(S.theme);
   if (!isConfigured()) return renderSetup();
   root.innerHTML = loadingBox().toString();
@@ -42,9 +40,9 @@ async function start(user) {
         if (rc !== 'ok') toast(rc === 'taken' ? L('এই বুক আগেই অন্য Gmail-এর সাথে যুক্ত। দোকানদারকে জানান।', 'This book is already linked to another Gmail. Tell the shopkeeper.') : rc === 'locked' ? L('অনেকবার ভুল হয়েছে। কিছুক্ষণ পর চেষ্টা করুন।', 'Too many attempts. Try again later.') : L('লিংকটি ভুল বা মেয়াদ শেষ। দোকানদারের কাছে নতুন লিংক চান।', 'This link is wrong or expired. Ask the shopkeeper for a new one.'), { type: 'err' });
       } catch (e) { toast(explain(e), { type: 'err' }); }
     }
-    try { await S.sb.rpc('cust_claim_invites'); } catch (e) { /* */ }
-    try { const ca = (await S.sb.rpc('cust_my_accounts')).data; if (ca && ca.length) return renderCustomerHome(ca); } catch (e) { /* */ }
-    let acc = null; try { acc = (await S.sb.rpc('my_access')).data; } catch (e) { /* */ }
+    try { await S.sb.rpc('cust_claim_invites'); } catch (e) { }
+    try { const ca = (await S.sb.rpc('cust_my_accounts')).data; if (ca && ca.length) return renderCustomerHome(ca); } catch (e) { }
+    let acc = null; try { acc = (await S.sb.rpc('my_access')).data; } catch (e) { }
     return acc && acc.can_create ? renderOnboarding(true) : renderGate();
   }
   const saved = localStorage.getItem('dk_shop');
@@ -71,7 +69,6 @@ export async function refreshShop() {
   renderShell();
 }
 
-// ----------------------------------------------------------- auth screens ----
 const brandMark = () => html`<div class="row" style="gap:12px"><span class="logo" style="width:42px;height:42px;border-radius:11px;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-weight:700;font-size:1.15rem;letter-spacing:-.5px">C</span><b style="font-size:1.25rem;color:inherit">${CONFIG.APP_NAME}</b></div>`;
 
 function renderSetup() {
@@ -170,8 +167,6 @@ function renderNewPassword() {
   };
 }
 
-// first shop (or another shop) creation
-// ---------------------------------------------------- access-code screen ----
 async function renderCustomerHome(accts, cur) {
   const id = cur || accts[0].customer_id;
   const root = document.getElementById('app'); root.innerHTML = loadingBox().toString();
@@ -189,6 +184,9 @@ function renderGate(mode = 'shop') {
     ${cust ? html`<p class="muted" style="margin-top:4px">${L('দোকানদারের দেওয়া কোড দিন। কোড ২৪ ঘণ্টা চলে এবং একবারই ব্যবহার করা যায়। এরপর শুধু Google দিয়ে ঢুকলেই নিজের হিসাব দেখবেন।', 'Enter the code from the shop. It works for 24 hours, once. Afterwards just sign in with Google to see your account.')}</p>` : ''}
     <p class="muted" style="margin-top:4px">${L('দোকান খুলতে অ্যাডমিনের দেওয়া কোড লাগবে। একবার কোড দিলে এই ইমেইলে আর লাগবে না।', 'You need the code given by the admin to open a shop. Once used, this email never needs it again.')}</p></div>
     <div class="info-box">${S.user?.email || ''}</div>
+    ${cust ? '' : html`<div class="info-box" style="display:grid;gap:8px"><b>${L('কোড কীভাবে পাবেন?', 'How to get a code?')}</b><span>${L('নিচের বোতামে চাপ দিয়ে আমার সাথে যোগাযোগ করুন। আমি আপনাকে কোড পাঠিয়ে দেব।', 'Tap a button below to contact me. I will send you a code.')}</span>
+      <a class="btn btn-primary btn-block" href="${'mailto:masumcpex@gmail.com?subject=' + encodeURIComponent('DokanKhata access code') + '&body=' + encodeURIComponent((S.user?.email || '') + '\n')}">${L('Gmail-এ লিখুন', 'Write on Gmail')}</a>
+      <a class="btn btn-outline btn-block" href="https://masumcpex.com/#contact" target="_blank" rel="noopener">${L('যোগাযোগ পাতা', 'Contact page')}</a></div>`}
     <form id="f" class="stack" style="gap:14px" novalidate>
       <div class="field"><label for="ac">${L('গোপন কোড', 'Access code')}</label><input id="ac" class="input lg" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" maxlength="20" style="letter-spacing:2px;text-transform:uppercase"></div>
       <div class="err-box hidden" id="err"></div>
@@ -249,7 +247,6 @@ function renderOnboarding(first) {
   }
 }
 
-// ------------------------------------------------------------------ shell ----
 const NAV = () => [
   { id: 'dashboard', ic: 'home', t: L('ড্যাশবোর্ড', 'Dashboard'), show: true, g: 'main' },
   { id: 'pos', ic: 'cart', t: L('নতুন বিক্রি', 'New Sale'), show: can('sell'), g: 'main' },
@@ -258,8 +255,8 @@ const NAV = () => [
   { id: 'products', ic: 'box', t: L('পণ্য ও স্টক', 'Products & Stock'), show: true, g: 'main' },
   { id: 'purchases', ic: 'truck', t: L('কেনাকাটা', 'Purchases'), show: can('purchase'), g: 'main' },
   { id: 'expenses', ic: 'wallet', t: L('খরচ', 'Expenses'), show: true, g: 'main' },
-  { id: 'reports', ic: 'chart', t: L('রিপোর্ট', 'Reports'), show: can('report'), g: 'main' },
   { id: 'access', ic: 'shield', t: L('কাস্টমার অ্যাক্সেস', 'Customer access'), show: S.role === 'owner' || S.role === 'manager', g: 'manage' },
+  { id: 'reports', ic: 'chart', t: L('রিপোর্ট', 'Reports'), show: can('report'), g: 'main' },
   { id: 'team', ic: 'users', t: L('কর্মচারী', 'Team'), show: can('team'), g: 'manage' },
   { id: 'activity', ic: 'list', t: L('অ্যাক্টিভিটি লগ', 'Activity Log'), show: can('audit'), g: 'manage' },
   { id: 'settings', ic: 'settings', t: L('সেটিংস', 'Settings'), show: can('settings'), g: 'manage' },
@@ -334,7 +331,6 @@ function openAccount() {
   });
 }
 
-// ----------------------------------------------------------------- router ----
 const PAGES = {
   access: () => import('./pages/settings.js').then((m) => ({ render: m.renderAccess })),
   dashboard: () => import('./pages/dashboard.js'),
@@ -363,7 +359,7 @@ export async function route() {
   const [page0, ...params] = h.split('/');
   const page = PAGES[page0] ? page0 : 'dashboard';
   const my = ++seq;
-  if (cleanup) { try { cleanup(); } catch (e) { /* ignore */ } cleanup = null; }
+  if (cleanup) { try { cleanup(); } catch (e) { } cleanup = null; }
   curPage = page === 'customer' ? 'credit' : page;
   $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === curPage));
   const old = $('#page'); if (!old) return;

@@ -1,7 +1,5 @@
-// UI helpers: safe html templates, icons, formatting, modal, toast, csv
 import { S, L } from './state.js';
 
-// ---------- safe HTML ----------
 class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
 export const raw = (s) => new Safe(String(s ?? ''));
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -17,7 +15,6 @@ export const html = (strings, ...vals) => {
   return new Safe(out);
 };
 
-// ---------- icons (feather-style, stroke) ----------
 const P = {
   home: '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
   cart: '<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>',
@@ -48,6 +45,8 @@ const P = {
   edit: '<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   trend: '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
@@ -67,7 +66,6 @@ const P = {
 };
 export const icon = (n, cls = '') => raw(`<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`);
 
-// ---------- numbers, money, dates ----------
 const BN = '০১২৩৪৫৬৭৮৯';
 export const toLatin = (s) => String(s ?? '').replace(/[০-৯]/g, (d) => String(BN.indexOf(d)));
 export const toNum = (s) => {
@@ -103,7 +101,6 @@ export const avatar = (name, url, cls = 'sm') => url
   ? html`<span class="avatar ${cls}"><img src="${url}" alt="" loading="lazy"></span>`
   : html`<span class="avatar ${cls}">${initials(name)}</span>`;
 
-// ---------- DOM helpers ----------
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 export function on(root, type, sel, fn) {
@@ -115,7 +112,6 @@ export async function busy(btn, fn) {
   try { return await fn(); } finally { if (btn) btn.classList.remove('is-busy'); }
 }
 
-// ---------- toast ----------
 export function toast(msg, opts = {}) {
   let box = $('.toasts');
   if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); document.body.appendChild(box); }
@@ -132,7 +128,6 @@ export function toast(msg, opts = {}) {
   setTimeout(() => el.remove(), opts.ms || (opts.action ? 7000 : opts.type === 'err' ? 5500 : 2800));
 }
 
-// ---------- modal ----------
 export function openModal({ title, body, footer, wide = false, onMount, onClose } = {}) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
@@ -143,7 +138,7 @@ export function openModal({ title, body, footer, wide = false, onMount, onClose 
   const prevFocus = document.activeElement;
   const api = {
     el: ov, body: ov.querySelector('.modal-body'),
-    close() { ov.remove(); document.removeEventListener('keydown', onKey); if (prevFocus && prevFocus.focus) try { prevFocus.focus(); } catch (e) { /* */ } onClose && onClose(); },
+    close() { ov.remove(); document.removeEventListener('keydown', onKey); if (prevFocus && prevFocus.focus) try { prevFocus.focus(); } catch (e) { } onClose && onClose(); },
     setBody(h) { ov.querySelector('.modal-body').innerHTML = h.toString(); },
   };
   const onKey = (e) => { if (e.key === 'Escape') api.close(); };
@@ -173,7 +168,6 @@ export function confirmBox({ title, message, confirmText, danger = false, reason
   });
 }
 
-// ---------- files ----------
 export function downloadCSV(filename, rows) {
   const cell = (v) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const body = rows.map((r) => r.map(cell).join(',')).join('\r\n');
@@ -199,23 +193,22 @@ export function parseCSV(text) {
 export const emptyState = (ic, title, text = '') => html`<div class="empty">${icon(ic)}<b>${title}</b>${text ? html`<span>${text}</span>` : ''}</div>`;
 export const loadingBox = () => html`<div class="loading"><div class="spinner" role="status" aria-label="loading"></div></div>`;
 
-// ---------- barcode scan: coming soon ----------
 export const scanButton = () => html`<button type="button" class="scan-btn" data-scan aria-label="${L('বারকোড স্ক্যান', 'Scan barcode')}" title="${L('বারকোড স্ক্যান', 'Scan barcode')}">${icon('barcode')}</button>`;
 let actx = null;
 const beep = (freq = 1600, len = 0.12) => {
-  try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) { /* no vibration */ }
+  try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) { }
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     if (actx.state === 'suspended') actx.resume();
     const o = actx.createOscillator(), g = actx.createGain();
     o.type = 'square'; o.frequency.value = freq; g.gain.value = 0.15;
     o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + len);
-  } catch (e) { /* no audio */ }
+  } catch (e) { }
 };
 export function scanBarcode(onCode, opt = {}) {
   const cont = !!opt.continuous;
   let stream = null, stopped = false, last = '', lastAt = 0, count = 0; const log = [];
-  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { /* no audio */ }
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { }
   const stop = () => { stopped = true; if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; };
   const m = openModal({
     title: L('বারকোড স্ক্যান', 'Barcode scan'),
@@ -251,7 +244,7 @@ export function scanBarcode(onCode, opt = {}) {
       msg.textContent = L('বারকোড ক্যামেরার সামনে ধরুন', 'Hold the barcode in front of the camera');
       const tick = async () => {
         if (stopped) return;
-        try { const r = await det.detect(v); if (r && r.length) { done(r[0].rawValue); if (!cont) return; } } catch (e) { /* frame not ready */ }
+        try { const r = await det.detect(v); if (r && r.length) { done(r[0].rawValue); if (!cont) return; } } catch (e) { }
         setTimeout(tick, 150);
       };
       tick();
@@ -268,7 +261,6 @@ export function scanBarcode(onCode, opt = {}) {
 }
 export const bindScan = (root, onCode, opt) => root.querySelectorAll('[data-scan]').forEach((b) => b.addEventListener('click', () => scanBarcode(onCode || (() => {}), opt)));
 
-// ---------- shared links & the signed-in user's Google photo ----------
 export const LINKS = {
   privacy: 'https://masumcpex.bro.bd/legal.html#privacy-policy',
   terms: 'https://masumcpex.bro.bd/legal.html',

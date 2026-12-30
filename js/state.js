@@ -1,12 +1,16 @@
-// Global app state + language + permissions
 export const S = {
   lang: localStorage.getItem('dk_lang') || 'bn',
   theme: localStorage.getItem('dk_theme') || 'dark',
   sb: null, user: null, shops: [], shop: null, role: null, isAdmin: false,
 };
 
-// L('বাংলা', 'English') — returns the string for the active language
 export const L = (bn, en) => (S.lang === 'bn' ? bn : en);
+
+export const inEnglish = (fn) => {
+  const prev = S.lang;
+  S.lang = 'en';
+  try { return fn(); } finally { S.lang = prev; }
+};
 
 export const ROLE_LABEL = () => ({
   owner: L('দোকান মালিক', 'Shop Owner'),
@@ -38,7 +42,6 @@ export const can = (a) => !!(S.role && M[a] && M[a].includes(S.role));
 export function setLang(l) { S.lang = l; localStorage.setItem('dk_lang', l); document.documentElement.lang = l === 'bn' ? 'bn' : 'en'; }
 export function setTheme(t) { S.theme = t; localStorage.setItem('dk_theme', t); document.documentElement.dataset.theme = t; { const mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.content = t === 'dark' ? '#0b0b0c' : '#f6f3ee'; } applyBrand(S.shop && S.shop.brand_color); }
 
-// ---- per-shop brand colour (keeps text readable in light & dark mode) ----
 const hex2rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const rgb2hex = (c) => '#' + c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
 const mix = (a, b, t) => a.map((v, i) => v * (1 - t) + b[i] * t);

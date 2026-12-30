@@ -1,5 +1,4 @@
-// Customer portal: read-only. The customer opens portal.html?t=<private token>.
-import { S, L, setLang, setTheme, applyBrand } from './state.js';
+import { S, L, setLang, setTheme, applyBrand, inEnglish } from './state.js';
 import { html, raw, icon, money, nf, qtyf, unitName, fdate, fdatetime, avatar, bookNo, on, $, $$, emptyState, loadingBox } from './ui.js';
 import { printStatement } from './printdoc.js';
 import { isConfigured, initClient, explain } from './api.js';
@@ -84,11 +83,11 @@ function draw() {
     <p class="muted xs center no-print">${L('এটি শুধু দেখার পেজ। কিছু বদলানো যায় না।', 'This page is read-only.')}</p></div>`.toString();
   $('#lg').onclick = () => { setLang(S.lang === 'bn' ? 'en' : 'bn'); draw(); };
   $('#th').onclick = () => { setTheme(S.theme === 'dark' ? 'light' : 'dark'); applyBrand(sh.brand_color); draw(); };
-  $('#pr').onclick = () => {
+  $('#pr').onclick = () => inEnglish(() => {
     const rows = [...asc].reverse().map((e) => ({ date: e.entry_date, detail: e.invoice_no || e.note || (e.kind === 'charge' ? L('বাকি', 'Credit') : e.kind === 'opening' ? L('পুরোনো বাকি', 'Opening balance') : e.kind === 'cash' ? L('নগদ', 'Cash') : e.kind === 'online_qr' ? L('অনলাইন', 'Online') : L('জমা', 'Payment')), charge: e.kind === 'charge' || e.kind === 'opening' ? Number(e.amount) : 0, pay: e.kind === 'payment' ? Number(e.amount) : 0, bal: e.bal, void: false }));
     printStatement({ c: { ...c, address: '' }, rows, range: fdate(data.today),
       stats: [{ k: L('বর্তমান বাকি', 'Current due'), v: money(c.balance) }, { k: L('মোট কেনাকাটা', 'Total purchases'), v: money(c.total_purchase) }, { k: L('মোট পরিশোধ', 'Total paid'), v: money(c.total_paid) }, { k: L('মোট বিল', 'Total bills'), v: nf(data.bill_count || 0, 0) }] });
-  };
+  });
   if ($('#so')) $('#so').onclick = extra.signOut;
   if ($('#acc')) $('#acc').onchange = (e) => extra.onSwitch(e.target.value);
   on(root, 'click', '[data-t]', (e, b) => { tab = b.dataset.t; draw(); });

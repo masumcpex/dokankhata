@@ -1,4 +1,3 @@
-// Supabase client + helpers
 import { CONFIG } from './config.js';
 import { S, L } from './state.js';
 
@@ -16,7 +15,6 @@ export async function initClient(opts = {}) {
 export const sb = () => S.sb;
 export const shopId = () => S.shop.id;
 
-// ---- human-readable errors (database raises 'E:code[:arg]') ----
 const MSG = {
   no_auth: ['আবার লগইন করুন', 'Please sign in again'],
   no_permission: ['এই কাজের অনুমতি আপনার নেই', 'You do not have permission for this'],
@@ -53,7 +51,6 @@ export function explain(err) {
   return raw || L('কিছু একটা সমস্যা হয়েছে', 'Something went wrong');
 }
 
-// run a supabase call, throw a friendly Error
 export async function run(p) {
   const r = await p;
   if (r && r.error) { const e = new Error(explain(r.error)); e.raw = r.error; throw e; }
@@ -61,7 +58,6 @@ export async function run(p) {
 }
 export const rpc = (name, args) => run(S.sb.rpc(name, args));
 
-// read all rows of a query in pages of 1000 (for exports)
 export async function fetchAll(makeQuery, max = 20000) {
   const out = []; const size = 1000;
   for (let from = 0; from < max; from += size) {
@@ -72,7 +68,6 @@ export async function fetchAll(makeQuery, max = 20000) {
   return out;
 }
 
-// ---- image upload: resize in the browser, then store in the public bucket ----
 export async function resizeImage(file, maxDim = 640, quality = 0.8, maxBytes = 120 * 1024) {
   let bmp = null;
   try { bmp = await createImageBitmap(file); } catch (e) { bmp = null; }
@@ -84,7 +79,6 @@ export async function resizeImage(file, maxDim = 640, quality = 0.8, maxBytes = 
   g.drawImage(bmp, 0, 0, c.width, c.height);
   if (bmp.close) bmp.close();
   const toBlob = (q) => new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('image'))), 'image/jpeg', q));
-  // keep lowering quality until the picture is small enough (a 30 MB photo ends up around 50-120 KB)
   let q = quality, blob = await toBlob(q);
   while (blob.size > maxBytes && q > 0.35) { q -= 0.1; blob = await toBlob(q); }
   return blob;

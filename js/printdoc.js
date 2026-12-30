@@ -1,5 +1,3 @@
-// Premium print / PDF layout: cream paper, gold rules, serif titles, footer with QR.
-// printDoc() builds a hidden #pd block, prints it, then removes it.
 import { S, L } from './state.js';
 import { fdate } from './ui.js';
 
@@ -39,7 +37,6 @@ export function printDoc({ label, title, range, party, partyName, partySub, body
 
 import { money, nf, bookNo } from './ui.js';
 
-// rows: [{ date, detail, charge, pay, bal, void }] oldest first
 export function printStatement({ c, rows, stats, range }) {
   const body = pdStats(stats)
     + pdHead(L('লেনদেনের বিবরণ', 'Transaction details'))
