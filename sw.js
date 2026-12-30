@@ -1,4 +1,4 @@
-const VER = 'dk-v26';
+const VER = 'dk-v27';
 const CDN = /^(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)$/;
 const CODE = /\.(js|css|html|webmanifest)$/;
 const timeout = (ms) => new Promise((res) => setTimeout(() => res(null), ms));
