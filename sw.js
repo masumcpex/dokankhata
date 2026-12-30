@@ -1,98 +1,44 @@
-
-const VER = 'dk-v27';
+const VER = 'dk-v26';
 const CDN = /^(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)$/;
 const CODE = /\.(js|css|html|webmanifest)$/;
+const timeout = (ms) => new Promise((res) => setTimeout(() => res(null), ms));
 
-const timeout = (ms) =>
-  new Promise((resolve) => setTimeout(() => resolve(null), ms));
+self.addEventListener('install', () => { self.skipWaiting(); });
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(self.skipWaiting());
-});
+self.addEventListener('activate', (e) => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k !== VER) await caches.delete(k);
+  await self.clients.claim();
+})()));
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil((async () => {
-    const keys = await caches.keys();
-
-    for (const key of keys) {
-      if (key.startsWith('dk-') && key !== VER) {
-        await caches.delete(key);
-      }
-    }
-
-    await self.clients.claim();
-  })());
-});
-
-self.addEventListener('fetch', (event) => {
-  const req = event.request;
-  const url = new URL(req.url);
-
+self.addEventListener('fetch', (e) => {
+  const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET') return;
 
-  if (url.origin !== self.location.origin) {
-    if (!CDN.test(url.hostname)) return;
-
-    event.respondWith((async () => {
+  if (url.origin !== location.origin) {
+    if (!CDN.test(url.host)) return;
+    e.respondWith((async () => {
       const cache = await caches.open(VER);
       const hit = await cache.match(req);
-
-      const net = fetch(req).then(async (response) => {
-        if (response.ok || response.type === 'opaque') {
-          await cache.put(req, response.clone());
-        }
-        return response;
-      });
-
-      if (hit) {
-        net.catch(() => {});
-        return hit;
-      }
-
+      const net = fetch(req).then((r) => { if (r.ok || r.type === 'opaque') cache.put(req, r.clone()); return r; });
+      if (hit) { net.catch(() => { }); return hit; }
       return net;
     })());
-
     return;
   }
 
-  const code =
-    req.mode === 'navigate' ||
-    CODE.test(url.pathname) ||
-    url.pathname.endsWith('/');
-
-  event.respondWith((async () => {
+  const code = req.mode === 'navigate' || CODE.test(url.pathname) || url.pathname.endsWith('/');
+  e.respondWith((async () => {
     const cache = await caches.open(VER);
     const hit = await cache.match(req);
-
-    const net = fetch(
-      req,
-      code ? { cache: 'no-cache' } : undefined
-    ).then(async (response) => {
-      if (response.ok) {
-        await cache.put(req, response.clone());
-      }
-      return response;
-    });
-
+    const net = fetch(req, code ? { cache: 'no-cache' } : undefined).then((r) => { if (r.ok) cache.put(req, r.clone()); return r; });
     if (code) {
       if (!hit) return net;
-
-      const response = await Promise.race([
-        net.catch(() => null),
-        timeout(3500)
-      ]);
-
-      if (response) return response;
-
-      net.catch(() => {});
+      const r = await Promise.race([net.catch(() => null), timeout(3500)]);
+      if (r) return r;
+      net.catch(() => { });
       return hit;
     }
-
-    if (hit) {
-      net.catch(() => {});
-      return hit;
-    }
-
+    if (hit) { net.catch(() => { }); return hit; }
     return net;
   })());
 });
