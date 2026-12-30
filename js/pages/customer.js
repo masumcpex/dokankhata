@@ -1,4 +1,4 @@
-import { S, L, can } from '../state.js';
+import { S, L, can, inEnglish } from '../state.js';
 import { html, raw, icon, money, nf, avatar, fdate, on, $, toast, emptyState, confirmBox, downloadCSV, openModal } from '../ui.js';
 import { run, rpc, fetchAll } from '../api.js';
 import { printStatement } from '../printdoc.js';
@@ -127,14 +127,14 @@ export async function render(ctx) {
       if (!r.ok) return;
       try { await rpc('set_portal_enabled', { p_shop: S.shop.id, p_customer: c.id, p_on: !off }); reload(); } catch (err) { toast(err.message, { type: 'err' }); }
     } else if (k === 'open') openingForm();
-    else if (k === 'pdf') {
+    else if (k === 'pdf') inEnglish(() => {
       const asc = [...shown].reverse();
       const detail = (e) => (e.sales ? e.sales.invoice_no : e.kind === 'opening' ? L('পুরোনো বাকি (Opening)', 'Opening balance') : e.kind === 'cash' ? L('নগদ', 'Cash') : e.kind === 'online_qr' ? L('অনলাইন / QR', 'Online / QR') : e.kind === 'payment' ? L('জমা', 'Payment') : L('বাকি', 'Credit')) + (e.note && !e.sales ? ' · ' + e.note : '');
       const rows = asc.map((e) => ({ date: e.entry_date, detail: detail(e), charge: e.kind === 'charge' || e.kind === 'opening' ? Number(e.amount) : 0, pay: e.kind === 'payment' ? Number(e.amount) : 0, bal: e.bal, void: e.status === 'void' }));
       const f = q('#df').value, t = q('#dt').value;
       printStatement({ c: { ...c, book_number: book ? book.number : null }, rows, range: f || t ? (f ? fdate(f) : '') + ' — ' + (t ? fdate(t) : fdate(new Date().toISOString())) : L('সব সময়', 'All time'),
         stats: [{ k: L('বর্তমান বাকি', 'Current due'), v: money(c.balance) }, { k: L('মোট কেনাকাটা', 'Total purchases'), v: money(c.total_purchase) }, { k: L('মোট পরিশোধ', 'Total paid'), v: money(c.total_paid) }, { k: L('মোট বিল', 'Total bills'), v: nf(billCount, 0), s: L('বিল', 'bills') }] });
-    }
+    });
     else if (k === 'csv') csvOut();
     else if (k === 'del') delFn();
   });

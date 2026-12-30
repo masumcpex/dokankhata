@@ -106,7 +106,7 @@ export async function render(ctx) {
       ${card(can('credit') ? '#/credit' : '#/dashboard', 'wallet', L('আজ আদায়', "Today's collection"), money(t.collections), L('পুরোনো বাকির জমা', 'credit payments received'), delta(t.collections, y.collections))}
       ${card(can('credit') ? '#/credit' : '#/dashboard', 'book', L('মোট বাকি', 'Total outstanding'), money(st.total_due), L(`${nf(st.due_customers, 0)} জনের কাছে`, `from ${nf(st.due_customers, 0)} customers`))}
       ${card(can('expense') ? '#/expenses' : '#/dashboard', 'file', L('আজকের খরচ', "Today's expenses"), money(t.expenses), L('এই মাসে ', 'This month ') + money(m.expenses), delta(t.expenses, y.expenses, true))}
-      ${priv ? card('#/reports', 'trend', L('আনুমানিক লাভ', 'Net profit'), money(profitT), L('এই মাসে ', 'This month ') + money(profitM)) : card('#/products', 'box', L('মোট পণ্য', 'Total products'), nf(st.product_count, 0), '')}
+      ${priv ? html`<div class="db-stat"><div class="db-stat-top"><span class="db-ic">${icon('trend', 'i-sm')}</span><span class="db-lb">${L('আনুমানিক লাভ', 'Net profit')}</span><button type="button" class="btn btn-ghost btn-sm" id="pf-eye" aria-label="${L('লাভ দেখান বা লুকান', 'Show or hide profit')}" style="margin-left:auto;padding:4px">${icon('eyeoff', 'i-sm')}</button></div><div class="db-stat-val" id="pf-v">RM ••••</div><div class="db-stat-foot"><span class="truncate" id="pf-m">${L('এই মাসে ', 'This month ')}RM ••••</span></div></div>` : card('#/products', 'box', L('মোট পণ্য', 'Total products'), nf(st.product_count, 0), '')}
       ${card('#/products?low=1', 'alert', L('স্টক কমে গেছে', 'Low stock alerts'), L(`${nf(lowN, 0)} টি`, `${nf(lowN, 0)} items`), oosN ? L(`${nf(oosN, 0)} টি স্টক শেষ`, `${nf(oosN, 0)} out of stock`) : L('সব ঠিক আছে', 'all stocked'))}
     </div>
 
@@ -186,6 +186,13 @@ export async function render(ctx) {
     $('#cats', el).innerHTML = rows.length ? rows.map((x) => html`<div class="cat-row"><span class="truncate">${x.name}</span><b>${money(x.amount)}</b><span class="muted" style="text-align:right">${nf(tot ? Math.round((x.amount / tot) * 100) : 0, 0)}%</span><div class="cat-bar"><i style="width:${tot ? (x.amount / tot) * 100 : 0}%"></i></div></div>`).join('') : empty('chart', L('এই সময়ে বিক্রি নেই', 'No sales in this period')).toString();
   };
   draw(); drawDn(); drawCats();
+  let showP = false;
+  on(el, 'click', '#pf-eye', (e, b) => {
+    showP = !showP;
+    $('#pf-v', el).textContent = showP ? money(profitT) : 'RM ••••';
+    $('#pf-m', el).textContent = L('এই মাসে ', 'This month ') + (showP ? money(profitM) : 'RM ••••');
+    b.innerHTML = String(icon(showP ? 'eye' : 'eyeoff', 'i-sm'));
+  });
   on(el, 'click', '#dseg button', (e, b) => { rng = b.dataset.r; el.querySelectorAll('#dseg button').forEach((x) => x.classList.toggle('on', x === b)); drawDn(); drawCats(); });
   on(el, 'click', '#seg button', (e, b) => { mode = b.dataset.m; el.querySelectorAll('#seg button').forEach((x) => x.classList.toggle('on', x === b)); draw(); });
 

@@ -69,12 +69,17 @@ export async function render(ctx) {
   on(el, 'click', '#pre .chip', (e, b) => { setPreset(b.dataset.p); if (b.dataset.p !== 'custom') load(); });
   const dateChange = () => { f.from = $('#f-from', el).value; f.to = $('#f-to', el).value; if (f.from && f.to && f.to >= f.from) { setPreset('custom'); load(); } };
   $('#f-from', el).onchange = dateChange; $('#f-to', el).onchange = dateChange;
-  $('#print', el).onclick = () => {
+  $('#print', el).onclick = async () => {
     if (!cur) return window.print();
-    const { p, profit } = cur;
-    const stats = [{ k: L('মোট বিক্রি', 'Total sales'), v: money(p.sales), s: nf(p.bills, 0) + ' ' + L('বিল', 'bills') }, { k: L('খরচ', 'Expenses'), v: money(p.expenses) }, { k: L('বাকি সংগ্রহ', 'Collections'), v: money(p.collections) }, profit == null ? { k: L('নতুন বাকি', 'New credit'), v: money(p.new_due) } : { k: profit < 0 ? L('ক্ষতি', 'Loss') : L('আনুমানিক লাভ', 'Est. profit'), v: money(Math.abs(profit)) }];
-    const clone = $('#out', el).cloneNode(true); clone.querySelectorAll('.print-only, .no-print, .rep-hero').forEach((n) => n.remove());
-    printDoc({ label: L('ব্যবসার রিপোর্ট', 'Business report'), title: L('ব্যবসার রিপোর্ট', 'Business Report'), range: fdate(f.from) + ' — ' + fdate(f.to), party: L('দোকান', 'Shop'), partyName: S.shop.name, body: pdStats(stats) + '<div class="pd-rep">' + clone.innerHTML + '</div>' });
+    const prev = S.lang;
+    if (prev !== 'en') { S.lang = 'en'; await load(); }
+    try {
+      const { p, profit } = cur;
+      const stats = [{ k: L('মোট বিক্রি', 'Total sales'), v: money(p.sales), s: nf(p.bills, 0) + ' ' + L('বিল', 'bills') }, { k: L('খরচ', 'Expenses'), v: money(p.expenses) }, { k: L('বাকি সংগ্রহ', 'Collections'), v: money(p.collections) }, profit == null ? { k: L('নতুন বাকি', 'New credit'), v: money(p.new_due) } : { k: profit < 0 ? L('ক্ষতি', 'Loss') : L('আনুমানিক লাভ', 'Est. profit'), v: money(Math.abs(profit)) }];
+      const clone = $('#out', el).cloneNode(true); clone.querySelectorAll('.print-only, .no-print, .rep-hero').forEach((n) => n.remove());
+      printDoc({ label: L('ব্যবসার রিপোর্ট', 'Business report'), title: L('ব্যবসার রিপোর্ট', 'Business Report'), range: fdate(f.from) + ' — ' + fdate(f.to), party: L('দোকান', 'Shop'), partyName: S.shop.name, body: pdStats(stats) + '<div class="pd-rep">' + clone.innerHTML + '</div>' });
+    } finally { S.lang = prev; }
+    if (prev !== 'en') load();
   };
   load();
 }

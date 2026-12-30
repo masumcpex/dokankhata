@@ -58,7 +58,6 @@ export async function render(ctx) {
   };
   drawChips(); draw();
 
-  // ---- product form ----
   const productForm = (p, pre = {}) => {
     const isNew = !p;
     const c = p || { unit: 'piece', buy_price: '', sell_price: '', min_stock: '', ...pre };
@@ -121,7 +120,6 @@ export async function render(ctx) {
     });
   };
 
-  // ---- stock adjust ----
   const stockForm = (p) => {
     let mode = 'add';
     const m = openModal({
@@ -157,7 +155,6 @@ export async function render(ctx) {
     } catch (e) { m.setBody(html`<div class="err-box">${e.message}</div>`); }
   };
 
-  // ---- CSV import / export ----
   const exportCsv = async () => {
     const rows = await fetchAll(() => S.sb.from('products').select('*').eq('shop_id', S.shop.id).order('name'));
     const cn = Object.fromEntries(cats.map((c) => [c.id, c.name]));

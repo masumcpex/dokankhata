@@ -45,7 +45,7 @@ export async function render(ctx) {
       body: html`<div class="stack" style="gap:14px;text-align:center"><div class="muted sm">${L('এখনই কপি করুন। নিরাপত্তার জন্য পুরো কোড আর দেখানো হবে না।', 'Copy it now. For safety the full code is not shown again.')}</div>
         <div class="num" style="font-size:1.7rem;font-weight:700;letter-spacing:3px" id="thecode">${code}</div></div>`,
       footer: html`<button class="btn btn-outline" id="ccopy">${icon('copy', 'i-sm')} ${L('কপি', 'Copy')}</button><a class="btn btn-primary" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">${icon('share', 'i-sm')} ${L('WhatsApp এ পাঠান', 'Send on WhatsApp')}</a>`,
-      onMount: (mel) => { $('#ccopy', mel).onclick = async () => { try { await navigator.clipboard.writeText(code); toast(L('কপি হয়েছে', 'Copied'), { type: 'ok' }); } catch (e) { /* */ } }; } });
+      onMount: (mel) => { $('#ccopy', mel).onclick = async () => { try { await navigator.clipboard.writeText(code); toast(L('কপি হয়েছে', 'Copied'), { type: 'ok' }); } catch (e) { } }; } });
   }
   on(el, 'click', '[data-revoke]', async (e, b) => {
     const r = await confirmBox({ title: L('কোডটি বাতিল করবেন?', 'Revoke this code?'), message: L('এই কোড দিয়ে আর কেউ ঢুকতে পারবে না।', 'Nobody will be able to use this code.'), danger: true, confirmText: L('বাতিল করুন', 'Revoke') });

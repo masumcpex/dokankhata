@@ -101,7 +101,6 @@ export async function render(ctx) {
     if (navigator.vibrate) navigator.vibrate(8);
   };
 
-  // events
   const byCode = (code) => {
     const c = String(code).trim(); const p = products.find((x) => x.barcode === c);
     if (p) { add(p.id); toast(`${p.name} +1`, { type: 'ok', key: 'scan' }); return true; }
@@ -109,7 +108,7 @@ export async function render(ctx) {
   };
   const unknown = async (code) => {
     if (!can('product')) return toast(L('এই বারকোডের পণ্য নেই: ', 'No product with this barcode: ') + code, { type: 'err' });
-    let cp = null; try { cp = await rpc('cat_find', { p_shop: S.shop.id, p_barcode: code }); } catch (e) { /* */ }
+    let cp = null; try { cp = await rpc('cat_find', { p_shop: S.shop.id, p_barcode: code }); } catch (e) { }
     if (cp) {
       const m = openModal({ title: L('ক্যাটালগে আছে', 'Found in catalog'), body: html`<div class="stack" style="gap:12px"><div class="row">${cp.photo_url ? html`<span class="avatar sm"><img src="${cp.photo_url}" alt=""></span>` : ''}<div><b>${cp.name}</b><div class="muted xs">${unitName(cp.unit)} · ${cp.barcode}</div></div></div>
         <div class="form-grid"><div class="field"><label>${L('বিক্রয়মূল্য', 'Selling price')} *</label><input class="input lg" id="cps" inputmode="decimal" placeholder="0"></div><div class="field"><label>${L('স্টক (ঐচ্ছিক)', 'Stock (optional)')}</label><input class="input lg" id="cpk" inputmode="decimal" placeholder="0"></div></div><div class="err-box hidden" id="cpe"></div></div>`,

@@ -1,4 +1,4 @@
-import { S, L, can } from '../state.js';
+import { S, L, can, inEnglish } from '../state.js';
 import { html, raw, icon, money, nf, qtyf, unitName, fdate, fdatetime, todayStr, on, $, debounce, toast, busy, emptyState, confirmBox, bookNo } from '../ui.js';
 import { run, rpc } from '../api.js';
 import { printDoc, pdTable, pdStats } from '../printdoc.js';
@@ -7,7 +7,6 @@ export async function render(ctx) {
   return ctx.params[0] ? detail(ctx, ctx.params[0]) : list(ctx);
 }
 
-// ------------------------------------------------------------- list ----
 async function list(ctx) {
   const { el } = ctx; ctx.title(L('বিলসমূহ', 'Bills'));
   const today = todayStr();
@@ -71,7 +70,7 @@ async function list(ctx) {
         <div class="card stat"><div class="label">${L('মোট বিক্রি', 'Total sales')}</div><div class="value">${money(act.reduce((a, r) => a + Number(r.total), 0))}</div></div>
         <div class="card stat"><div class="label">${L('নগদ বিক্রি', 'Cash sales')}</div><div class="value">${money(act.filter((r) => r.sale_type === 'cash').reduce((a, r) => a + Number(r.total), 0))}</div></div>
         <div class="card stat"><div class="label">${L('বাকিতে', 'On credit')}</div><div class="value">${money(act.reduce((a, r) => a + Number(r.due), 0))}</div></div>`.toString();
-    } catch (e) { /* summary is optional */ }
+    } catch (e) { }
   };
   const refresh = () => { load(); summary(); };
   const bind = (id, key, ev = 'change') => { $(id, el).addEventListener(ev, (e) => { f[key] = e.target.value; refresh(); }); };
@@ -86,7 +85,6 @@ async function list(ctx) {
   refresh();
 }
 
-// ----------------------------------------------------------- detail ----
 async function detail(ctx, id) {
   const { el } = ctx;
   const [s, members] = await Promise.all([
@@ -121,7 +119,7 @@ async function detail(ctx, id) {
       <p style="margin-top:18px;text-align:center;color:#555;font-size:.88rem">${sh.invoice_footer || L('ধন্যবাদ, আবার আসবেন', 'Thank you, visit again')}</p>
     </div></div>
     ${s.customers ? html`<div class="no-print center"><a class="btn btn-outline" href="#/customer/${s.customers.id}">${icon('book', 'i-sm')} ${L('কাস্টমারের বাকি খাতা', 'Customer credit book')}</a></div>` : ''}</div>`.toString();
-  $('#print', el).onclick = () => {
+  $('#print', el).onclick = () => inEnglish(() => {
     const tot = (k, v, cls = '') => `<p class="${cls}"><span>${k}</span><span>${v}</span></p>`;
     const body = pdTable([{ h: '#' }, { h: L('পণ্য', 'Item') }, { h: L('পরিমাণ', 'Qty'), r: 1 }, { h: L('দাম', 'Rate'), r: 1 }, { h: L('মোট', 'Amount'), r: 1, b: 1 }],
       items.map((i, n) => [nf(n + 1, 0), i.name, qtyf(i.qty) + ' ' + unitName(i.unit), money(i.unit_price), money(i.line_total)]))
@@ -129,7 +127,7 @@ async function detail(ctx, id) {
       + (s.note ? `<p class="pd-note">${L('নোট: ', 'Note: ')}${s.note.replace(/[<>&]/g, '')}</p>` : '')
       + `<p class="pd-thanks">${(sh.invoice_footer || L('ধন্যবাদ, আবার আসবেন', 'Thank you, visit again')).replace(/[<>&]/g, '')}</p>`;
     printDoc({ label: L('ইনভয়েস', 'Invoice'), title: s.invoice_no, range: fdate(s.sale_date) + (s.status === 'void' ? ' · ' + L('বাতিল', 'CANCELLED') : ''), party: s.sale_type === 'credit' ? L('বাকি বিল', 'Credit sale') : L('নগদ বিল', 'Cash sale'), partyName: s.customers ? s.customers.name : L('সাধারণ বিক্রি', 'Walk-in customer'), partySub: s.customers && s.customers.phone ? s.customers.phone : '', body, id: s.invoice_no });
-  };
+  });
   const v = $('#void', el);
   if (v) v.onclick = async () => {
     const r = await confirmBox({ title: L('বিল বাতিল করবেন?', 'Cancel this bill?'), message: L('পণ্যের স্টক ফিরে আসবে এবং কাস্টমারের বাকি থেকে এই বিলের হিসাব কমে যাবে। এটি অডিট রেকর্ডে থাকবে।', 'Stock will be restored and the customer’s due adjusted. This is kept in the audit history.'), confirmText: L('বাতিল করুন', 'Cancel bill'), danger: true, reason: true });
