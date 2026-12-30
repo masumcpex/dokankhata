@@ -2284,3 +2284,136 @@ revoke all on function purge_data(uuid, text, text) from public, anon;
 grant execute on function purge_data(uuid, text, text) to authenticated;
 
 notify pgrst, 'reload schema';
+create table if not exists report_log (
+  id uuid primary key default gen_random_uuid(),
+  code text not null unique,
+  norm text not null unique,
+  shop_id uuid not null references shops(id) on delete cascade,
+  kind text not null check (kind in ('statement','invoice','report','accounts')),
+  customer_id uuid,
+  ref text,
+  range_text text,
+  summary jsonb not null default '[]'::jsonb,
+  by_role text not null,
+  by_user uuid,
+  status text not null default 'valid' check (status in ('valid','revoked')),
+  revoked_at timestamptz,
+  created_at timestamptz not null default clock_timestamp()
+);
+create index if not exists report_log_shop_idx on report_log(shop_id, created_at desc);
+create table if not exists report_misses (key text not null, at timestamptz not null default now());
+create index if not exists report_misses_idx on report_misses(key, at);
+alter table report_log enable row level security;
+alter table report_misses enable row level security;
+revoke all on report_log, report_misses from public, anon, authenticated;
+
+create or replace function _report_insert(p_shop uuid, p_kind text, p_customer uuid, p_ref text, p_range text, p_rows jsonb, p_role text, p_user uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_code text; v_at timestamptz; v_tz text; i int := 0;
+begin
+  loop
+    i := i + 1;
+    v_code := 'R-' || to_char(now() at time zone 'utc', 'YYMMDD') || '-' || upper(substr(md5(gen_random_uuid()::text), 1, 4)) || '-' || upper(substr(md5(gen_random_uuid()::text), 1, 4));
+    begin
+      insert into report_log(code, norm, shop_id, kind, customer_id, ref, range_text, summary, by_role, by_user)
+      values (v_code, replace(v_code, '-', ''), p_shop, p_kind, p_customer, p_ref, left(p_range, 120), p_rows, p_role, p_user)
+      returning created_at into v_at;
+      exit;
+    exception when unique_violation then
+      if i >= 6 then raise; end if;
+    end;
+  end loop;
+  select timezone into v_tz from shops where id = p_shop;
+  return jsonb_build_object('code', v_code, 'at', v_at, 'tz', v_tz);
+end $$;
+
+create or replace function report_register(p_shop uuid, p_kind text, p_customer uuid default null, p_ref text default null, p_range text default null, p_rows jsonb default '[]'::jsonb) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_role text; v_rows jsonb; c customers; s sales; v_cust uuid := null;
+begin
+  v_role := require_role(p_shop, array['owner','manager','staff','viewer']);
+  if p_kind not in ('statement','invoice','report','accounts') then raise exception 'E:bad_input'; end if;
+  if p_kind = 'accounts' and v_role <> 'owner' then raise exception 'E:no_permission'; end if;
+  if p_kind = 'statement' then
+    select * into c from customers where id = p_customer and shop_id = p_shop;
+    if not found then raise exception 'E:not_found'; end if;
+    v_cust := c.id;
+    v_rows := jsonb_build_array(jsonb_build_array('Current due', c.balance, true), jsonb_build_array('Total purchases', c.total_purchase, true), jsonb_build_array('Total paid', c.total_paid, true));
+  elsif p_kind = 'invoice' then
+    select * into s from sales where shop_id = p_shop and invoice_no = p_ref;
+    if not found then raise exception 'E:not_found'; end if;
+    v_cust := s.customer_id;
+    v_rows := jsonb_build_array(jsonb_build_array('Bill total', s.total, true), jsonb_build_array('Paid', s.paid, true), jsonb_build_array('Due', s.due, true));
+  else
+    if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 12 or pg_column_size(p_rows) > 3000 then raise exception 'E:bad_input'; end if;
+    v_rows := p_rows;
+  end if;
+  return _report_insert(p_shop, p_kind, v_cust, case when p_kind = 'invoice' then p_ref else null end, p_range, v_rows, v_role, auth.uid());
+end $$;
+
+create or replace function report_register_portal(p_token uuid, p_range text default null) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare c customers; v_rows jsonb;
+begin
+  select * into c from customers where portal_token = p_token and active and portal_enabled;
+  if not found then raise exception 'E:not_found'; end if;
+  v_rows := jsonb_build_array(jsonb_build_array('Current due', c.balance, true), jsonb_build_array('Total purchases', c.total_purchase, true), jsonb_build_array('Total paid', c.total_paid, true));
+  return _report_insert(c.shop_id, 'statement', c.id, null, p_range, v_rows, 'customer', null);
+end $$;
+
+create or replace function report_verify(p_code text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_norm text; v_key text; r report_log; sh shops; v_name text; v_now jsonb := null;
+begin
+  v_norm := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  v_key := coalesce(nullif(split_part(coalesce((nullif(current_setting('request.headers', true), '')::jsonb) ->> 'x-forwarded-for', ''), ',', 1), ''), 'global');
+  delete from report_misses where at < now() - interval '1 hour';
+  if (select count(*) from report_misses where key = v_key and at > now() - interval '5 minutes') >= 15 then raise exception 'E:too_many'; end if;
+  select * into r from report_log where norm = v_norm;
+  if not found then
+    insert into report_misses(key) values (v_key);
+    return jsonb_build_object('found', false);
+  end if;
+  select * into sh from shops where id = r.shop_id;
+  if r.customer_id is not null and r.kind in ('statement','invoice') then
+    select name into v_name from customers where id = r.customer_id;
+  end if;
+  if r.kind = 'statement' then
+    select jsonb_build_object('due', balance) into v_now from customers where id = r.customer_id;
+  elsif r.kind = 'invoice' then
+    select jsonb_build_object('status', status, 'due', due) into v_now from sales where shop_id = r.shop_id and invoice_no = r.ref;
+  end if;
+  return jsonb_build_object('found', true, 'status', r.status, 'kind', r.kind, 'code', r.code, 'at', r.created_at, 'tz', sh.timezone,
+    'by', r.by_role, 'ref', r.ref, 'range', r.range_text, 'rows', r.summary, 'customer', v_name, 'now', v_now,
+    'shop', jsonb_build_object('name', sh.name, 'phone', sh.phone, 'logo_url', sh.logo_url, 'brand_color', sh.brand_color));
+end $$;
+
+create or replace function report_list(p_shop uuid, p_limit int default 100) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  perform require_role(p_shop, array['owner']);
+  return coalesce((select jsonb_agg(x order by x.at desc) from (
+    select l.code, l.kind, l.ref, l.status, l.created_at as at, l.by_role as by,
+           c.name as customer, coalesce(m.display_name, m.email) as by_name
+    from report_log l
+    left join customers c on c.id = l.customer_id
+    left join shop_members m on m.shop_id = l.shop_id and m.user_id = l.by_user
+    where l.shop_id = p_shop order by l.created_at desc limit least(greatest(coalesce(p_limit, 100), 1), 300)) x), '[]'::jsonb);
+end $$;
+
+create or replace function report_revoke(p_shop uuid, p_code text, p_revoke boolean default true) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform require_role(p_shop, array['owner']);
+  update report_log set status = case when p_revoke then 'revoked' else 'valid' end, revoked_at = case when p_revoke then now() else null end
+  where shop_id = p_shop and code = p_code;
+  if not found then raise exception 'E:not_found'; end if;
+end $$;
+
+revoke all on function _report_insert(uuid, text, uuid, text, text, jsonb, text, uuid) from public, anon, authenticated;
+revoke all on function report_register(uuid, text, uuid, text, text, jsonb), report_list(uuid, int), report_revoke(uuid, text, boolean) from public, anon;
+revoke all on function report_register_portal(uuid, text), report_verify(text) from public;
+grant execute on function report_register(uuid, text, uuid, text, text, jsonb), report_list(uuid, int), report_revoke(uuid, text, boolean) to authenticated;
+grant execute on function report_register_portal(uuid, text), report_verify(text) to anon, authenticated;
+
+notify pgrst, 'reload schema';
